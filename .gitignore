@@ -1,0 +1,114 @@
+# ---------------------------------------------------------------------------
+# Keymist repository ignore rules
+#
+# Build output, IDE state, tool caches and local environment files are never
+# committed. Rules are grouped by tool so they are easy to audit and extend.
+# ---------------------------------------------------------------------------
+
+# --- Build directories ------------------------------------------------------
+build/
+build-*/
+out/
+install/
+_deps/
+_install/
+
+# --- CMake ------------------------------------------------------------------
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+Makefile
+makefile
+*.ninja
+.ninja_deps
+.ninja_log
+
+# --- Qt ---------------------------------------------------------------------
+moc_*.cpp
+moc_*.h
+*.moc
+qrc_*.cpp
+ui_*.h
+*.qmlc
+*.jsc
+.qmake.stash
+*.pro.user
+*.pro.user.*
+*.autosave
+.qtc_clangd/
+
+# --- Visual Studio ----------------------------------------------------------
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.VC.db
+*.VC.opendb
+*.suo
+*.user
+*.users
+
+# --- CLion / JetBrains ------------------------------------------------------
+.idea/
+cmake-build-*/
+
+# --- Visual Studio Code -----------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# --- Editors and operating systems -------------------------------------------
+*~
+*.swp
+*.swo
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+desktop.ini
+.directory
+
+# --- Compiled artifacts -----------------------------------------------------
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.out
+*.app
+*.dSYM/
+*.gcda
+*.gcno
+
+# --- Logs and temporary files ------------------------------------------------
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# --- Python and virtual environments ----------------------------------------
+# Keymist is a C++ project. These rules only prevent accidental commits if a
+# local helper script or environment is used.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.python-version

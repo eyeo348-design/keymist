@@ -1,0 +1,68 @@
+# Architecture overview
+
+Keymist is a C++20 desktop application built with Qt 6 Widgets and CMake. This
+document describes the intended module boundaries for version 0.1.x and
+beyond. Nothing beyond the application entry point exists yet; the design will
+be refined through architecture decision records as modules are implemented.
+
+## Guiding principles
+
+- **Explicit boundaries.** Editing logic must not depend on widgets, and media
+  decoding must not depend on the timeline.
+- **Small, focused targets.** Each module becomes its own CMake target with a
+  narrow public header surface.
+- **Portability first.** Windows and Linux are equally supported; platform
+  specifics are isolated behind interfaces.
+- **No premature abstraction.** Modules are added when they have real work to
+  do, not to fill out the directory tree.
+
+## Planned modules
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/app` | Composition root: application startup, wiring, and global lifecycle. |
+| `src/core` | Shared foundations such as settings, logging, geometry, and error handling. |
+| `src/media` | Media probing, decoding, encoding, and FFmpeg integration. |
+| `src/project` | Project model and persistence. |
+| `src/timeline` | Timeline data model, tracks, clips, and editing operations. |
+| `src/effects` | Effect definitions, parameters, and processing graph. |
+| `src/audio` | Audio mixing, sample conversion, and monitoring. |
+| `src/ui` | Qt Widgets interface and view models. |
+
+## Intended dependency direction
+
+```text
+            app
+             |
+     ui --- project --- timeline
+      |        |           |
+   effects --- media --- core
+             audio
+```
+
+- `core` has no dependencies on other Keymist modules.
+- `media` owns all FFmpeg usage so the rest of the codebase is shielded from
+  its C API and version differences.
+- `timeline`, `effects`, and `audio` operate on data models, not widgets.
+- `ui` may depend on the model modules; model modules never depend on `ui`.
+- `app` links the modules together and contains no domain logic.
+
+The exact direction of dependencies between timeline, effects, and audio will
+be settled when those modules are designed; the diagram is a starting point,
+not a commitment.
+
+## Threading and rendering (not yet designed)
+
+Decoding, playback, and export will need a clear separation between the user
+interface thread and worker threads. The threading model, frame formats, color
+handling, and rendering approach are deliberately left open until the first
+media and timeline designs exist.
+
+## Open architectural questions
+
+- Which FFmpeg distribution and build configuration satisfies the project's
+  licensing and platform requirements?
+- Which project file format should persist timelines and effects?
+- What is the minimum Qt platform integration needed for GPU-accelerated
+  preview?
+- How are effects versioned so existing projects survive updates?

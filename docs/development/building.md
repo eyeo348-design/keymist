@@ -1,8 +1,11 @@
 # Building Keymist from source
 
-Keymist 0.1.0 builds a single Qt 6 Widgets executable. Creating, configuring,
-and building the project does not require FFmpeg; FFmpeg integration is planned
-for a later version.
+Keymist 0.1.0 builds a minimal Qt 6 Widgets executable and a C++20
+verification program. Creating, configuring, and building the project does not
+require FFmpeg; FFmpeg integration is planned for a later version. The
+verification program can be built without Qt by configuring with
+`-DKEYMIST_BUILD_APP=OFF`; see
+[C++20 setup and verification](CPP20_SETUP.md).
 
 ## Prerequisites
 

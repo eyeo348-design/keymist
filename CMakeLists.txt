@@ -6,19 +6,20 @@ project(Keymist
     LANGUAGES CXX
 )
 
+# Compiler checks and shared target options.
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(CompilerSettings)
+
 # ---------------------------------------------------------------------------
 # Language and build settings
 # ---------------------------------------------------------------------------
 
+# C++20 is mandatory. CMAKE_CXX_STANDARD_REQUIRED prevents a silent fallback
+# to an older standard; CMAKE_CXX_EXTENSIONS OFF disables compiler-specific
+# language extensions (and selects /permissive- on MSVC).
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-
-if(MSVC)
-    # Report the language version accurately through __cplusplus and
-    # feature-test macros, matching GCC and Clang behavior.
-    add_compile_options(/Zc:__cplusplus)
-endif()
 
 # Single-config generators (Makefiles, Ninja) default to Debug. Multi-config
 # generators (Visual Studio) use CMAKE_CONFIGURATION_TYPES instead.
@@ -37,18 +38,16 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
-# ---------------------------------------------------------------------------
-# Qt 6
-# ---------------------------------------------------------------------------
+# The application is the only Qt consumer. Disabling it allows the C++20
+# verification target to be configured and built on machines without Qt.
+option(KEYMIST_BUILD_APP
+    "Build the Keymist desktop application (requires Qt 6 Widgets)" ON)
 
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
-
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+enable_testing()
 
 # ---------------------------------------------------------------------------
 # Targets
 # ---------------------------------------------------------------------------
 
 add_subdirectory(src)
+add_subdirectory(tests)

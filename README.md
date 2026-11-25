@@ -67,7 +67,7 @@ configuration options, and troubleshooting.
 │   ├── project/            Planned: project persistence
 │   └── ui/                 Planned: editor user interface
 ├── resources/              Icons, fonts, and themes (placeholders)
-├── tests/                  Automated tests (placeholder)
+├── tests/                  C++20 environment check
 ├── tools/                  Development tooling (placeholder)
 └── docs/                   Architecture, development, and decision records
 ```
@@ -79,6 +79,7 @@ implementation and are not part of the build yet.
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Building from source](docs/development/building.md)
+- [C++20 setup and verification](docs/development/CPP20_SETUP.md)
 - [Architecture decision records](docs/decisions/README.md)
 
 ## Contributing

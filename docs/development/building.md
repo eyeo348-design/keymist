@@ -39,9 +39,42 @@ Record the kit path if it is not installed system-wide.
 
 ## Configure and build
 
+The recommended workflow is CMake presets. Each preset configures and builds in
+its own directory under `build/`, so Debug and Release never overwrite each
+other. Qt is not hardcoded; point `CMAKE_PREFIX_PATH` at your kit first.
+
+### Windows presets
+
+From a Visual Studio 2022 developer prompt:
+
+```powershell
+$env:CMAKE_PREFIX_PATH = "C:/Qt/6.8.3/msvc2022_64"
+cmake --preset windows-msvc-debug
+cmake --build --preset windows-msvc-debug
+.\build\windows-msvc-debug\bin\Debug\keymist.exe
+```
+
+### Linux presets
+
+```bash
+export CMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64   # only if not system-wide
+cmake --preset linux-gcc-debug
+cmake --build --preset linux-gcc-debug
+./build/linux-gcc-debug/bin/keymist
+```
+
+Release uses `windows-msvc-release` or `linux-gcc-release`. Tests run with
+`ctest --preset <name>`. See [CMake build system](CMAKE_SETUP.md) for the full
+preset list, options, and troubleshooting.
+
+### Manual configuration
+
+Presets cover the supported configurations. Configure manually when you need a
+different generator, compiler, or a build without Qt.
+
 Always build outside the source tree. `build/` is ignored by Git.
 
-### Windows (MSVC + Ninja)
+#### Windows (MSVC + Ninja)
 
 From a Visual Studio 2022 developer prompt:
 
@@ -53,7 +86,7 @@ cmake --build build
 .\build\bin\keymist.exe
 ```
 
-### Windows (Visual Studio generator)
+#### Windows (Visual Studio generator)
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
@@ -62,7 +95,7 @@ cmake --build build --config Debug
 .\build\bin\Debug\keymist.exe
 ```
 
-### Linux
+#### Linux
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
@@ -88,10 +121,14 @@ compiler (for example, the MSVC 2022 64-bit kit with MSVC, not a MinGW kit).
 
 ## Running the application
 
-The executable is written to:
+Preset builds place the executable at:
 
-- `build/bin/` for single-config generators;
-- `build/bin/Debug/` or `build/bin/Release/` for multi-config generators.
+- `build/windows-msvc-debug/bin/Debug/keymist.exe` or
+  `build/windows-msvc-release/bin/Release/keymist.exe`;
+- `build/linux-gcc-debug/bin/keymist` or `build/linux-gcc-release/bin/keymist`.
+
+Manual builds use `build/bin/` for single-config generators and
+`build/bin/Debug/` or `build/bin/Release/` for multi-config generators.
 
 On Windows, Qt DLLs are not copied next to the executable. Either add the Qt
 `bin` directory to `PATH` or run `windeployqt` on the executable to create a

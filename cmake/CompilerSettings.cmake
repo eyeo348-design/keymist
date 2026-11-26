@@ -48,19 +48,24 @@ add_library(keymist_compile_options INTERFACE)
 # if the global standard setting is ever changed.
 target_compile_features(keymist_compile_options INTERFACE cxx_std_20)
 
+# Conformance flags are always applied; warning flags are optional so that
+# third-party or generated code can be built without them if necessary.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_options(keymist_compile_options INTERFACE
-        /W4
         /permissive-
         /Zc:__cplusplus
     )
+
+    if(KEYMIST_ENABLE_WARNINGS)
+        target_compile_options(keymist_compile_options INTERFACE /W4)
+    endif()
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
     AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     # clang-cl understands MSVC-style diagnostics but not every MSVC flag.
-    target_compile_options(keymist_compile_options INTERFACE
-        /W4
-    )
-else()
+    if(KEYMIST_ENABLE_WARNINGS)
+        target_compile_options(keymist_compile_options INTERFACE /W4)
+    endif()
+elseif(KEYMIST_ENABLE_WARNINGS)
     target_compile_options(keymist_compile_options INTERFACE
         -Wall
         -Wextra

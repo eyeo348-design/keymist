@@ -19,38 +19,33 @@ Ninja is optional but recommended for fast local builds on both platforms.
 
 ## Building
 
-The build uses out-of-source directories; `build/` is excluded from version
-control.
+The build uses out-of-source directories under `build/`, one per preset;
+`build/` is excluded from version control. Qt is not hardcoded anywhere: point
+`CMAKE_PREFIX_PATH` at your Qt kit before configuring.
 
 ### Windows
 
-Run the commands from a Visual Studio 2022 developer prompt (or any shell
-where the MSVC environment is initialized):
+Run the commands from a Visual Studio 2022 developer prompt:
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug `
-    -DCMAKE_PREFIX_PATH="C:/Qt/6.8.3/msvc2022_64"
-cmake --build build
-.\build\bin\keymist.exe
+$env:CMAKE_PREFIX_PATH = "C:/Qt/6.8.3/msvc2022_64"
+cmake --preset windows-msvc-debug
+cmake --build --preset windows-msvc-debug
+.\build\windows-msvc-debug\bin\Debug\keymist.exe
 ```
-
-Replace the Qt path with the kit installed on your machine. Without `-G Ninja`,
-CMake selects the default Visual Studio generator and `--config` selects the
-configuration at build time.
 
 ### Linux
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build -j
-./build/bin/keymist
+cmake --preset linux-gcc-debug
+cmake --build --preset linux-gcc-debug
+./build/linux-gcc-debug/bin/keymist
 ```
 
-Qt is normally found through the system package manager. For a Qt installation
-outside the default search path, add `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64`.
-
-See [docs/development/building.md](docs/development/building.md) for prerequisites,
-configuration options, and troubleshooting.
+Release uses the matching `-release` presets, and tests run with
+`ctest --preset <name>`. See [docs/development/CMAKE_SETUP.md](docs/development/CMAKE_SETUP.md)
+for the full preset list, build options, and troubleshooting, or
+[docs/development/building.md](docs/development/building.md) for prerequisites.
 
 ## Repository layout
 
@@ -79,6 +74,7 @@ implementation and are not part of the build yet.
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Building from source](docs/development/building.md)
+- [CMake build system](docs/development/CMAKE_SETUP.md)
 - [C++20 setup and verification](docs/development/CPP20_SETUP.md)
 - [Architecture decision records](docs/decisions/README.md)
 

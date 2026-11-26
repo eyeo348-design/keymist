@@ -2,6 +2,7 @@
 
 - [Architecture overview](architecture/overview.md) — how the planned modules fit together.
 - [Building from source](development/building.md) — prerequisites and build instructions for Windows and Linux.
+- [CMake build system](development/CMAKE_SETUP.md) — presets, build options, extending the build, and troubleshooting.
 - [C++20 setup and verification](development/CPP20_SETUP.md) — compiler requirements, standard enforcement, and the C++20 check.
 - [Decision records](decisions/README.md) — why foundational choices were made.
 

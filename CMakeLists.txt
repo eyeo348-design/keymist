@@ -6,12 +6,24 @@ project(Keymist
     LANGUAGES CXX
 )
 
-# Compiler checks and shared target options.
+# Reusable build configuration lives in cmake/ so the root stays declarative.
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-include(CompilerSettings)
 
 # ---------------------------------------------------------------------------
-# Language and build settings
+# Build options
+# ---------------------------------------------------------------------------
+
+option(KEYMIST_BUILD_APP
+    "Build the Keymist desktop application (requires Qt 6 Widgets)" ON)
+option(KEYMIST_BUILD_TESTS
+    "Build the test suite and enable CTest" ON)
+option(KEYMIST_ENABLE_WARNINGS
+    "Enable compiler warnings (warnings are never treated as errors)" ON)
+option(KEYMIST_ENABLE_INSTALL
+    "Generate install rules for the application" ON)
+
+# ---------------------------------------------------------------------------
+# Language and build layout
 # ---------------------------------------------------------------------------
 
 # C++20 is mandatory. CMAKE_CXX_STANDARD_REQUIRED prevents a silent fallback
@@ -29,7 +41,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
         Debug Release RelWithDebInfo MinSizeRel)
 endif()
 
-# Provide compile_commands.json for clangd and other tooling.
+# Provide compile_commands.json for clangd and other tooling. Multi-config
+# generators do not support this file; use Ninja if you need it.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Keep all binaries and libraries in known locations so the application can be
@@ -38,16 +51,27 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
-# The application is the only Qt consumer. Disabling it allows the C++20
-# verification target to be configured and built on machines without Qt.
-option(KEYMIST_BUILD_APP
-    "Build the Keymist desktop application (requires Qt 6 Widgets)" ON)
+# ---------------------------------------------------------------------------
+# Toolchain and dependencies
+# ---------------------------------------------------------------------------
 
-enable_testing()
+include(CompilerSettings)
+include(Dependencies)
+
+if(KEYMIST_ENABLE_INSTALL)
+    include(GNUInstallDirs)
+endif()
+
+if(KEYMIST_BUILD_TESTS)
+    enable_testing()
+endif()
 
 # ---------------------------------------------------------------------------
 # Targets
 # ---------------------------------------------------------------------------
 
 add_subdirectory(src)
-add_subdirectory(tests)
+
+if(KEYMIST_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()

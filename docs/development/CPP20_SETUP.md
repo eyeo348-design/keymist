@@ -77,6 +77,10 @@ CMake prints the selected compiler and version during configuration:
 Building the application requires Qt 6.5 or newer with Widgets. The C++20
 verification program does not use Qt and can be built without it.
 
+The [CMake build system](CMAKE_SETUP.md) documents the supported presets; the
+commands below configure manually, which is useful for a non-default generator
+or compiler.
+
 ### Windows (Ninja, application plus checks)
 
 ```powershell

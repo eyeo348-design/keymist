@@ -1,0 +1,3 @@
+Qt 6 Widgets integration is ready.
+
+The editor interface will be added in a later development phase.

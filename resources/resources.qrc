@@ -1,0 +1,16 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <!--
+      Keymist Qt resource file.
+
+      Add future assets below their own prefix, for example:
+        <qresource prefix="/icons">
+            <file alias="app.svg">icons/app.svg</file>
+        </qresource>
+      Runtime paths then look like ":/icons/app.svg". File paths are relative to
+      this file.
+    -->
+    <qresource prefix="/app">
+        <file alias="about.txt">app/about.txt</file>
+    </qresource>
+</RCC>

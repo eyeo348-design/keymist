@@ -53,7 +53,10 @@ for the full preset list, build options, and troubleshooting, or
 .
 ├── CMakeLists.txt          Root build definition (C++20, Qt 6 Widgets)
 ├── src/
-│   ├── app/                Minimal application entry point (the only target)
+│   ├── app/                Minimal Qt application (the only target)
+│   │   ├── main.cpp        Process entry point
+│   │   ├── application/    QApplication startup
+│   │   └── window/         Minimal QMainWindow
 │   ├── core/               Planned: shared foundations
 │   ├── media/              Planned: media and FFmpeg integration
 │   ├── timeline/           Planned: timeline model
@@ -61,7 +64,7 @@ for the full preset list, build options, and troubleshooting, or
 │   ├── audio/              Planned: audio processing
 │   ├── project/            Planned: project persistence
 │   └── ui/                 Planned: editor user interface
-├── resources/              Icons, fonts, and themes (placeholders)
+├── resources/              Qt resource file and future assets
 ├── tests/                  C++20 environment check
 ├── tools/                  Development tooling (placeholder)
 └── docs/                   Architecture, development, and decision records
@@ -75,6 +78,7 @@ implementation and are not part of the build yet.
 - [Architecture overview](docs/architecture/overview.md)
 - [Building from source](docs/development/building.md)
 - [CMake build system](docs/development/CMAKE_SETUP.md)
+- [Qt 6 Widgets setup](docs/development/QT6_SETUP.md)
 - [C++20 setup and verification](docs/development/CPP20_SETUP.md)
 - [Architecture decision records](docs/decisions/README.md)
 

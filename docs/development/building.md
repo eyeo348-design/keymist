@@ -1,11 +1,12 @@
 # Building Keymist from source
 
-Keymist 0.1.0 builds a minimal Qt 6 Widgets executable and a C++20
+Keymist 0.1.0 builds a minimal Qt 6 Widgets application and a C++20
 verification program. Creating, configuring, and building the project does not
 require FFmpeg; FFmpeg integration is planned for a later version. The
 verification program can be built without Qt by configuring with
 `-DKEYMIST_BUILD_APP=OFF`; see
-[C++20 setup and verification](CPP20_SETUP.md).
+[C++20 setup and verification](CPP20_SETUP.md). Qt installation, discovery, and
+runtime deployment are covered in [Qt 6 Widgets setup](QT6_SETUP.md).
 
 ## Prerequisites
 
@@ -108,9 +109,9 @@ generators) or build with `--config Release` (multi-config generators).
 
 ## Qt discovery
 
-`find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)` must locate a Qt 6 kit. If
-configuration fails with `Could not find a package configuration file provided
-by "Qt6"`, point CMake at the kit:
+`find_package(Qt6 6.5 QUIET COMPONENTS Core Gui Widgets)` must locate a Qt 6
+kit. If configuration fails with a message listing missing Qt components, point
+CMake at the kit:
 
 ```bash
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64
@@ -118,6 +119,7 @@ cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64
 
 On Windows, use forward slashes in paths. Make sure the Qt kit matches the
 compiler (for example, the MSVC 2022 64-bit kit with MSVC, not a MinGW kit).
+See [Qt 6 Widgets setup](QT6_SETUP.md) for installation and diagnostics.
 
 ## Running the application
 

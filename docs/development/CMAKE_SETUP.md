@@ -195,7 +195,7 @@ is enabled, the Qt version:
 
 ```text
 -- Keymist compiler: MSVC 19.44.35230.0 (C++20)
--- Found Qt 6.8.3 (Widgets)
+-- Found Qt 6.8.3 (Core, Gui, Widgets)
 ```
 
 ## 9. How to build Debug
@@ -391,7 +391,7 @@ describing how it should be discovered when that work begins.
 
 | Message | Cause | Solution |
 | --- | --- | --- |
-| `Qt 6.5 or newer with the Widgets module is required ... but it was not found` | Qt is missing or not on the search path | Set `CMAKE_PREFIX_PATH` to the Qt kit, or configure with `-DKEYMIST_BUILD_APP=OFF`. |
+| `Qt 6.5 or newer is required ... but it was not found` | Qt is missing or not on the search path | Set `CMAKE_PREFIX_PATH` to the Qt kit, or configure with `-DKEYMIST_BUILD_APP=OFF`. |
 | `Could not find a package configuration file provided by "Qt6"` | Same as above; CMake found no Qt config file | Check the kit path and that it matches the compiler (MSVC kit for MSVC, GCC kit for GCC). |
 | `Unsupported C++ compiler '<id>'` | The compiler is not MSVC, GCC, or Clang | Select a supported compiler with `CMAKE_CXX_COMPILER`. |
 | `Unsupported <compiler> version <version>` | The compiler is older than the C++20 minimum | Upgrade the compiler; the project does not fall back to C++17. |

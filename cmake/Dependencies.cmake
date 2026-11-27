@@ -8,11 +8,22 @@
 # without Qt.
 
 if(KEYMIST_BUILD_APP)
-    find_package(Qt6 6.5 QUIET COMPONENTS Widgets)
+    find_package(Qt6 6.5 QUIET COMPONENTS Core Gui Widgets)
+
     if(NOT Qt6_FOUND)
+        set(KEYMIST_MISSING_QT_COMPONENTS "")
+        foreach(component Core Gui Widgets)
+            if(NOT Qt6${component}_FOUND)
+                list(APPEND KEYMIST_MISSING_QT_COMPONENTS ${component})
+            endif()
+        endforeach()
+        string(REPLACE ";" ", " KEYMIST_MISSING_QT_COMPONENTS
+            "${KEYMIST_MISSING_QT_COMPONENTS}")
+
         message(FATAL_ERROR
-            "Qt 6.5 or newer with the Widgets module is required to build "
-            "the Keymist application, but it was not found.\n"
+            "Qt 6.5 or newer is required to build the Keymist application, "
+            "but it was not found.\n"
+            "Missing components: ${KEYMIST_MISSING_QT_COMPONENTS}.\n"
             "Point CMAKE_PREFIX_PATH at the Qt kit (for example "
             "-DCMAKE_PREFIX_PATH=/opt/Qt/6.8.3/gcc_64 or set the "
             "CMAKE_PREFIX_PATH environment variable), or configure with "
@@ -20,7 +31,7 @@ if(KEYMIST_BUILD_APP)
             "checks.")
     endif()
 
-    message(STATUS "Found Qt ${Qt6_VERSION} (Widgets)")
+    message(STATUS "Found Qt ${Qt6_VERSION} (Core, Gui, Widgets)")
 endif()
 
 # FFmpeg is not integrated yet. When it is, discover it here and expose an

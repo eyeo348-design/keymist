@@ -33,6 +33,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# The Qt 6 MSVC binaries use the dynamic CRT (/MDd in Debug, /MD in Release),
+# and future FFmpeg binaries will use the same. Select it explicitly so every
+# Keymist target stays ABI-compatible and cannot silently switch to /MT.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY
+        "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+endif()
+
 # Single-config generators (Makefiles, Ninja) default to Debug. Multi-config
 # generators (Visual Studio) use CMAKE_CONFIGURATION_TYPES instead.
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

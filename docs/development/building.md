@@ -6,7 +6,9 @@ require FFmpeg; FFmpeg integration is planned for a later version. The
 verification program can be built without Qt by configuring with
 `-DKEYMIST_BUILD_APP=OFF`; see
 [C++20 setup and verification](CPP20_SETUP.md). Qt installation, discovery, and
-runtime deployment are covered in [Qt 6 Widgets setup](QT6_SETUP.md).
+runtime deployment are covered in [Qt 6 Widgets setup](QT6_SETUP.md). Visual
+Studio components, SDK checks, and MSVC diagnostics are covered in
+[MSVC Windows setup](MSVC_WINDOWS_SETUP.md).
 
 ## Prerequisites
 
@@ -20,7 +22,9 @@ runtime deployment are covered in [Qt 6 Widgets setup](QT6_SETUP.md).
 - Ninja (recommended) or the Visual Studio generator
 
 Qt can be installed with the official Qt Online Installer or `aqtinstall`.
-Record the kit path, for example `C:/Qt/6.8.3/msvc2022_64`.
+Record the kit path, for example `C:/Qt/6.8.3/msvc2022_64`. Component IDs,
+`vswhere` checks, and SDK troubleshooting are in
+[MSVC Windows setup](MSVC_WINDOWS_SETUP.md).
 
 ### Linux
 
@@ -77,7 +81,9 @@ Always build outside the source tree. `build/` is ignored by Git.
 
 #### Windows (MSVC + Ninja)
 
-From a Visual Studio 2022 developer prompt:
+From a Visual Studio 2022 developer prompt. Ninja does not detect MSVC by
+itself, so the environment must be initialized first; see
+[MSVC Windows setup](MSVC_WINDOWS_SETUP.md#6-ninja-installation-and-verification).
 
 ```powershell
 cmake -S . -B build -G Ninja `

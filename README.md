@@ -78,6 +78,7 @@ implementation and are not part of the build yet.
 - [Architecture overview](docs/architecture/overview.md)
 - [Building from source](docs/development/building.md)
 - [CMake build system](docs/development/CMAKE_SETUP.md)
+- [MSVC Windows setup](docs/development/MSVC_WINDOWS_SETUP.md)
 - [Qt 6 Widgets setup](docs/development/QT6_SETUP.md)
 - [C++20 setup and verification](docs/development/CPP20_SETUP.md)
 - [Architecture decision records](docs/decisions/README.md)

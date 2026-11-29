@@ -112,9 +112,11 @@ Ninja, configure manually with `-G Ninja` (see
    ```
 
 The Linux presets use the `Ninja` generator with `CMAKE_CXX_COMPILER=g++`.
-They select the compiler by name, not by an absolute path, so the compiler is
-resolved from `PATH`. To use Clang or Unix Makefiles, configure manually; see
-[C++20 setup and verification](CPP20_SETUP.md).
+The optional `linux-clang-*` presets use `clang++`. Compilers are selected by
+name, not by an absolute path, so they are resolved from `PATH`. The Clang
+presets were not executed in the environment that prepared this document;
+validate them on a machine with Clang installed. To use Unix Makefiles,
+configure manually; see [Linux toolchain setup](LINUX_TOOLCHAIN_SETUP.md).
 
 ## 5. Available configure presets
 
@@ -124,11 +126,13 @@ resolved from `PATH`. To use Clang or Unix Makefiles, configure manually; see
 | `windows-msvc-release` | Visual Studio 17 2022 (x64) | Release | `build/windows-msvc-release` |
 | `linux-gcc-debug` | Ninja | Debug | `build/linux-gcc-debug` |
 | `linux-gcc-release` | Ninja | Release | `build/linux-gcc-release` |
+| `linux-clang-debug` | Ninja | Debug | `build/linux-clang-debug` |
+| `linux-clang-release` | Ninja | Release | `build/linux-clang-release` |
 
-All four presets inherit a hidden `base` preset that enables the application,
-tests, warnings, and install rules, so every preset configures the same
-project. `windows-base` and `linux-base` hold the platform-specific generator
-settings.
+All configure presets inherit a hidden `base` preset that enables the
+application, tests, warnings, and install rules, so every preset configures the
+same project. `windows-base`, `linux-base`, and `linux-clang-base` hold the
+platform- and compiler-specific generator settings.
 
 ## 6. Available build presets
 
@@ -138,6 +142,8 @@ settings.
 | `windows-msvc-release` | `windows-msvc-release` | Release |
 | `linux-gcc-debug` | `linux-gcc-debug` | Debug |
 | `linux-gcc-release` | `linux-gcc-release` | Release |
+| `linux-clang-debug` | `linux-clang-debug` | Debug |
+| `linux-clang-release` | `linux-clang-release` | Release |
 
 Each build preset references its matching configure preset, so it always builds
 the directory and configuration it names.
@@ -150,6 +156,8 @@ the directory and configuration it names.
 | `windows-msvc-release` | `windows-msvc-release` | Release |
 | `linux-gcc-debug` | `linux-gcc-debug` | Debug |
 | `linux-gcc-release` | `linux-gcc-release` | Release |
+| `linux-clang-debug` | `linux-clang-debug` | Debug |
+| `linux-clang-release` | `linux-clang-release` | Release |
 
 All test presets inherit a hidden `test-base` preset with
 `output.outputOnFailure: true`, so failing tests print their output.
@@ -164,6 +172,11 @@ cmake --preset windows-msvc-debug
 
 ```bash
 cmake --preset linux-gcc-debug
+```
+
+```bash
+# Clang, only when clang++ is installed
+cmake --preset linux-clang-debug
 ```
 
 Presets do not include machine-specific paths. Supply Qt through
@@ -210,12 +223,20 @@ cmake --preset linux-gcc-debug
 cmake --build --preset linux-gcc-debug
 ```
 
+```bash
+# Clang, only when clang++ is installed
+cmake --preset linux-clang-debug
+cmake --build --preset linux-clang-debug
+```
+
 Artifacts:
 
 - `build/windows-msvc-debug/bin/Debug/keymist.exe`
 - `build/windows-msvc-debug/bin/Debug/keymist_cpp20_check.exe`
 - `build/linux-gcc-debug/bin/keymist`
 - `build/linux-gcc-debug/bin/keymist_cpp20_check`
+- `build/linux-clang-debug/bin/keymist`
+- `build/linux-clang-debug/bin/keymist_cpp20_check`
 
 The Visual Studio generator is multi-config, so outputs live in a
 `Debug`/`Release` subdirectory. Ninja is single-config, so they sit directly in
@@ -231,6 +252,12 @@ cmake --build --preset windows-msvc-release
 ```bash
 cmake --preset linux-gcc-release
 cmake --build --preset linux-gcc-release
+```
+
+```bash
+# Clang, only when clang++ is installed
+cmake --preset linux-clang-release
+cmake --build --preset linux-clang-release
 ```
 
 Debug and Release use separate build directories, so they can coexist and
@@ -249,6 +276,12 @@ ctest --preset windows-msvc-release
 ```bash
 ctest --preset linux-gcc-debug
 ctest --preset linux-gcc-release
+```
+
+```bash
+# Clang, only when clang++ is installed
+ctest --preset linux-clang-debug
+ctest --preset linux-clang-release
 ```
 
 To run a single test or see the full command line:
@@ -278,6 +311,11 @@ Remove-Item -Recurse -Force build/windows-msvc-debug
 
 ```bash
 rm -rf build/linux-gcc-debug
+```
+
+```bash
+# Remove a Clang build directory as well
+rm -rf build/linux-clang-debug
 ```
 
 Remove every configuration at once:

@@ -8,7 +8,9 @@ verification program can be built without Qt by configuring with
 [C++20 setup and verification](CPP20_SETUP.md). Qt installation, discovery, and
 runtime deployment are covered in [Qt 6 Widgets setup](QT6_SETUP.md). Visual
 Studio components, SDK checks, and MSVC diagnostics are covered in
-[MSVC Windows setup](MSVC_WINDOWS_SETUP.md).
+[MSVC Windows setup](MSVC_WINDOWS_SETUP.md). Linux compilers, distribution
+packages, and the optional Clang presets are covered in
+[Linux toolchain setup](LINUX_TOOLCHAIN_SETUP.md).
 
 ## Prerequisites
 
@@ -40,7 +42,10 @@ sudo apt install build-essential cmake ninja-build qt6-base-dev
 ```
 
 Qt 6.5 or newer may need a newer distribution or a Qt-provided installation.
-Record the kit path if it is not installed system-wide.
+Record the kit path if it is not installed system-wide. GCC is the primary
+compiler and Clang is optional; see
+[Linux toolchain setup](LINUX_TOOLCHAIN_SETUP.md) for distribution-specific
+packages, compiler detection, and the Clang presets.
 
 ## Configure and build
 
@@ -68,9 +73,11 @@ cmake --build --preset linux-gcc-debug
 ./build/linux-gcc-debug/bin/keymist
 ```
 
-Release uses `windows-msvc-release` or `linux-gcc-release`. Tests run with
-`ctest --preset <name>`. See [CMake build system](CMAKE_SETUP.md) for the full
-preset list, options, and troubleshooting.
+Release uses `windows-msvc-release` or `linux-gcc-release`. Clang uses
+`linux-clang-debug` and `linux-clang-release` when `clang++` is installed.
+Tests run with `ctest --preset <name>`. See
+[CMake build system](CMAKE_SETUP.md) for the full preset list, options, and
+troubleshooting.
 
 ### Manual configuration
 

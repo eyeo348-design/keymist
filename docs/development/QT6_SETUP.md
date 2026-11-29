@@ -99,6 +99,9 @@ requirement. When Qt is installed outside the system prefix, export it:
 export CMAKE_PREFIX_PATH=/opt/Qt/6.8.3/gcc_64
 ```
 
+Compiler requirements, distribution package lists, and the optional Clang
+presets are covered in [Linux toolchain setup](LINUX_TOOLCHAIN_SETUP.md).
+
 ## 5. Installing Qt with the official installer
 
 The Qt Online Installer is the supported way to get a specific Qt version and

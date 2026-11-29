@@ -4,6 +4,7 @@
 - [Building from source](development/building.md) — prerequisites and build instructions for Windows and Linux.
 - [CMake build system](development/CMAKE_SETUP.md) — presets, build options, extending the build, and troubleshooting.
 - [MSVC Windows setup](development/MSVC_WINDOWS_SETUP.md) — Visual Studio components, MSVC and SDK checks, presets, diagnostics, and deployment preparation.
+- [Linux toolchain setup](development/LINUX_TOOLCHAIN_SETUP.md) — GCC and Clang requirements, Linux presets, Qt packages, and distribution commands.
 - [Qt 6 Widgets setup](development/QT6_SETUP.md) — Qt requirements, installation, discovery, and running the application.
 - [C++20 setup and verification](development/CPP20_SETUP.md) — compiler requirements, standard enforcement, and the C++20 check.
 - [Decision records](decisions/README.md) — why foundational choices were made.

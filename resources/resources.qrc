@@ -11,6 +11,6 @@
       this file.
     -->
     <qresource prefix="/app">
-        <file alias="about.txt">app/about.txt</file>
+        <file alias="about.txt">about.txt</file>
     </qresource>
 </RCC>

@@ -43,7 +43,7 @@ Anything described as "documented" or "prepared" was not run here.
 | Minimum compiler | MSVC 19.30 |
 | Verified | Build Tools 2022 17.14 with MSVC 19.44 |
 
-The project enforces a minimum of MSVC 19.30 in `cmake/CompilerSettings.cmake`
+The project enforces a minimum of MSVC 19.30 in `cmake/CompilerOptions.cmake`
 and stops with a clear error on older compilers. Newer toolsets are accepted.
 
 Visual Studio **Build Tools** is sufficient: the IDE is not required to

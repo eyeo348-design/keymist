@@ -42,7 +42,7 @@ package or the Kitware APT repository if the packaged version is older than
 | GCC | 11.0 | Linux | `-Wall -Wextra -Wpedantic` |
 | Clang | 14.0 | Linux | `-Wall -Wextra -Wpedantic` |
 
-`cmake/CompilerSettings.cmake` rejects other compiler families and versions
+`cmake/CompilerOptions.cmake` rejects other compiler families and versions
 below these minimums with a fatal error, so the project never silently falls
 back to an older language standard.
 
@@ -476,24 +476,27 @@ cmake --preset windows-msvc-debug -DKEYMIST_BUILD_TESTS=OFF
 ## CMake layout
 
 ```text
-CMakeLists.txt              Project, options, C++20, output layout, subdirectories
+CMakeLists.txt              Project, options, C++20, subdirectories
 CMakePresets.json           Configure, build, and test presets
 cmake/
-├── CompilerSettings.cmake  Compiler validation and keymist_compile_options
+├── CompilerOptions.cmake   Compiler validation, flags, sanitizers
+├── PlatformConfig.cmake    Runtime, build type, artifact layout
 └── Dependencies.cmake      Qt discovery, future FFmpeg discovery
 src/
 ├── CMakeLists.txt          Adds enabled source modules
-└── app/CMakeLists.txt      keymist executable, Qt automation, install rule
+├── app/CMakeLists.txt      keymist executable, lifecycle, install rule
+└── ui/CMakeLists.txt       keymist_ui library, Qt AUTOMOC
 tests/
 ├── CMakeLists.txt          Adds enabled test directories
 └── cpp20/                  C++20 verification check
 ```
 
-The root file stays declarative: options, the language standard, output
-directories, and `add_subdirectory()` calls. Compiler-specific and dependency
-logic lives in `cmake/` so future modules reuse it instead of duplicating flags.
+The root file stays declarative: options, the language standard, and
+`add_subdirectory()` calls. Compiler, platform, and dependency logic lives in
+`cmake/` so future modules reuse it instead of duplicating flags.
 
 Qt code generation (`AUTOMOC`, `AUTOUIC`, `AUTORCC`) is enabled in
-`src/app/CMakeLists.txt`, the only Qt consumer, so tests and future non-Qt
-modules remain buildable without Qt. Enable it per target directory rather than
-globally if another module starts using Qt.
+`src/app/CMakeLists.txt`, and `AUTOMOC`/`AUTOUIC` in `src/ui/CMakeLists.txt`,
+the only Qt consumers. The tests remain buildable without Qt. Enable Qt
+automation per target directory rather than globally if another module starts
+using Qt.

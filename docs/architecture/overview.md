@@ -2,8 +2,12 @@
 
 Keymist is a C++20 desktop application built with Qt 6 Widgets and CMake. This
 document describes the intended module boundaries for version 0.1.x and
-beyond. Nothing beyond the application entry point exists yet; the design will
-be refined through architecture decision records as modules are implemented.
+beyond. Only the application shell, the minimal Qt window, and the toolchain
+check exist today; the design will be refined through architecture decision
+records as modules are implemented.
+
+The physical directory layout, header conventions, and dependency rules are in
+[Project structure](PROJECT_STRUCTURE.md).
 
 ## Guiding principles
 
@@ -27,29 +31,34 @@ be refined through architecture decision records as modules are implemented.
 | `src/timeline` | Timeline data model, tracks, clips, and editing operations. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
 | `src/audio` | Audio mixing, sample conversion, and monitoring. |
-| `src/ui` | Qt Widgets interface and view models. |
+| `src/ui` | Qt Widgets interface and view models; currently the `keymist_ui` main window. |
 
 ## Intended dependency direction
 
 ```text
-            app
-             |
-     ui --- project --- timeline
-      |        |           |
-   effects --- media --- core
-             audio
+app      -> ui, project, media, timeline, audio, effects, core
+ui       -> core (and later model modules through public headers)
+project  -> core
+media    -> core
+timeline -> core
+audio    -> core
+effects  -> core
+core     -> C++ standard library only
 ```
 
-- `core` has no dependencies on other Keymist modules.
+- `core` has no dependencies on other Keymist modules and does not depend on Qt
+  or the UI.
 - `media` owns all FFmpeg usage so the rest of the codebase is shielded from
   its C API and version differences.
 - `timeline`, `effects`, and `audio` operate on data models, not widgets.
 - `ui` may depend on the model modules; model modules never depend on `ui`.
-- `app` links the modules together and contains no domain logic.
+- `app` links the modules together and contains no domain logic. No module
+  depends on `app`.
 
 The exact direction of dependencies between timeline, effects, and audio will
 be settled when those modules are designed; the diagram is a starting point,
-not a commitment.
+not a commitment. The detailed rules are in
+[Project structure](PROJECT_STRUCTURE.md#5-dependency-direction).
 
 ## Threading and rendering (not yet designed)
 

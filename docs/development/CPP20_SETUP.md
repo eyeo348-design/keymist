@@ -18,7 +18,7 @@ work around standard library differences.
 - Unknown compilers and versions below the supported minimums stop
   configuration with an explicit error. There is no silent fallback.
 
-Compiler validation lives in `cmake/CompilerSettings.cmake`; the global build
+Compiler validation lives in `cmake/CompilerOptions.cmake`; the global build
 settings are in the root `CMakeLists.txt`.
 
 ## Supported compilers

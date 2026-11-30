@@ -120,7 +120,7 @@ compiler default already matches the requirement.
 
 | Setting | Value | Source |
 | --- | --- | --- |
-| Optimization | `-O2` | `cmake/CompilerSettings.cmake` |
+| Optimization | `-O2` | `cmake/CompilerOptions.cmake` |
 | `NDEBUG` | Defined | CMake Release default |
 | Debug information | None | CMake Release default |
 | Warnings | `-Wall -Wextra -Wpedantic` | `keymist_compile_options` |
@@ -130,7 +130,7 @@ compiler default already matches the requirement.
 | Warnings as errors | Not enabled | Project policy |
 
 CMake normally uses `-O3` for GCC and Clang Release builds.
-`cmake/CompilerSettings.cmake` replaces `-O3` with `-O2` in
+`cmake/CompilerOptions.cmake` replaces `-O3` with `-O2` in
 `CMAKE_CXX_FLAGS_RELEASE`, preserving any other flags. Keymist standardizes on
 `-O2` to avoid the extra code size and compile time of `-O3` without giving up
 normal release optimization.

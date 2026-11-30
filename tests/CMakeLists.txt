@@ -1,5 +1,8 @@
-# Automated checks belong here. The initial check verifies the C++20
-# toolchain and does not depend on Qt.
+# Automated checks belong here.
+#
+# tests/cpp20 verifies the C++20 toolchain and does not depend on Qt. Future
+# module tests belong in tests/<module>/ and are added here when that module has
+# behavior worth testing.
 
 # std::jthread and std::thread require the platform thread library on Linux.
 # Threads::Threads is empty on Windows, so this stays portable.

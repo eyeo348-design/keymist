@@ -46,36 +46,39 @@ Release uses the matching `-release` presets, and tests run with
 `ctest --preset <name>`. See [docs/development/CMAKE_SETUP.md](docs/development/CMAKE_SETUP.md)
 for the full preset list, build options, and troubleshooting, or
 [docs/development/building.md](docs/development/building.md) for prerequisites.
+The directory responsibilities and dependency rules are in
+[docs/architecture/PROJECT_STRUCTURE.md](docs/architecture/PROJECT_STRUCTURE.md).
 
 ## Repository layout
 
 ```text
 .
-├── CMakeLists.txt          Root build definition (C++20, Qt 6 Widgets)
+├── CMakeLists.txt          Root build definition (C++20, options, subdirectories)
+├── CMakePresets.json       Configure, build, and test presets
+├── cmake/                  Compiler, platform, and dependency modules
 ├── src/
-│   ├── app/                Minimal Qt application (the only target)
-│   │   ├── main.cpp        Process entry point
-│   │   ├── application/    QApplication startup
-│   │   └── window/         Minimal QMainWindow
+│   ├── app/                Entry point and application lifecycle
+│   ├── ui/                 Qt 6 Widgets (keymist_ui)
 │   ├── core/               Planned: shared foundations
 │   ├── media/              Planned: media and FFmpeg integration
-│   ├── timeline/           Planned: timeline model
-│   ├── effects/            Planned: effects engine
+│   ├── project/            Planned: project model and persistence
+│   ├── timeline/           Planned: timeline model and editing
 │   ├── audio/              Planned: audio processing
-│   ├── project/            Planned: project persistence
-│   └── ui/                 Planned: editor user interface
-├── resources/              Qt resource file and future assets
-├── tests/                  C++20 environment check
-├── tools/                  Development tooling (placeholder)
-└── docs/                   Architecture, development, and decision records
+│   └── effects/            Planned: effects
+├── resources/              Icons, images, fonts, themes, translations, qrc
+├── tests/                  Toolchain check and future module tests
+├── tools/development/      Development-only tooling
+└── docs/                   Architecture, development, decisions, user docs
 ```
 
-Directories marked as planned are organizational placeholders. They contain no
-implementation and are not part of the build yet.
+Directories marked as planned are reserved module boundaries. They contain no
+implementation and are not part of the build yet; their `include/` and `src/`
+layouts are created with the first real code.
 
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md)
+- [Project structure](docs/architecture/PROJECT_STRUCTURE.md)
 - [Building from source](docs/development/building.md)
 - [Debug and Release configurations](docs/development/BUILD_CONFIGURATIONS.md)
 - [CMake build system](docs/development/CMAKE_SETUP.md)

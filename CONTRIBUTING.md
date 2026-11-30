@@ -26,7 +26,8 @@ the toolchain and build the project. Before opening a pull request:
 - Write standard C++20. Compiler-specific language extensions are disabled.
 - Match the style of the surrounding code; avoid drive-by reformatting.
 - Keep modules separated along the boundaries described in
-  [docs/architecture/overview.md](docs/architecture/overview.md).
+  [docs/architecture/overview.md](docs/architecture/overview.md) and
+  [docs/architecture/PROJECT_STRUCTURE.md](docs/architecture/PROJECT_STRUCTURE.md).
 - Prefer the standard library and Qt facilities over new dependencies.
 - Respect the formatting rules in `.editorconfig` (UTF-8, LF, four-space
   indentation).

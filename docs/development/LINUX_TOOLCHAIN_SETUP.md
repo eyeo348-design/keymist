@@ -38,7 +38,7 @@ build from source on the target distribution.
 | Requirement | Value |
 | --- | --- |
 | Minimum GCC | 11.0 |
-| Enforced in | `cmake/CompilerSettings.cmake` |
+| Enforced in | `cmake/CompilerOptions.cmake` |
 | Required executable | `g++` |
 | Language standard | C++20 (`-std=c++20`) |
 

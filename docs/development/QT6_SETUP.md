@@ -204,14 +204,16 @@ Release uses the matching `-release` presets. The executable is written to:
 - `build/windows-msvc-debug/bin/Debug/keymist.exe` (multi-config generator);
 - `build/linux-gcc-debug/bin/keymist` (single-config generator).
 
-Qt code generation is enabled in `src/app/CMakeLists.txt`:
+Qt code generation is enabled in `src/app/CMakeLists.txt` and
+`src/ui/CMakeLists.txt`:
 
-- `CMAKE_AUTOMOC` compiles `Q_OBJECT` classes such as `MainWindow`;
+- `CMAKE_AUTOMOC` compiles `Q_OBJECT` classes such as `MainWindow` in the UI
+  library;
 - `CMAKE_AUTOUIC` generates `ui_*.h` from `.ui` files referenced by an include;
 - `CMAKE_AUTORCC` compiles `resources/resources.qrc` into the executable.
 
-It is scoped to the application directory so tests and future non-Qt modules do
-not require Qt.
+It is scoped to the Qt consumer directories so tests and future non-Qt modules
+do not require Qt.
 
 ## 9. How to run the application
 
@@ -310,26 +312,31 @@ CMake after a successful `find_package`.
 ```text
 src/app/
 ├── main.cpp                     Process entry point
-├── application/
-│   ├── Application.h            QApplication subclass, startup policy
-│   └── Application.cpp
-└── window/
-    ├── MainWindow.h             Minimal QMainWindow, Q_OBJECT
+└── application/
+    ├── Application.h            QApplication subclass, startup policy
+    └── Application.cpp
+src/ui/
+├── include/keymist/ui/
+│   └── MainWindow.h             Minimal QMainWindow, Q_OBJECT
+└── src/
     └── MainWindow.cpp
 resources/
 ├── resources.qrc                Qt resource file (prefix /app)
-└── app/
-    └── about.txt                Startup message loaded from :/app/about.txt
+└── about.txt                    Startup message loaded from :/app/about.txt
 ```
 
 - `main()` constructs `keymist::Application` and calls `run()`.
 - `Application` sets the application name and version, then creates the window
   on the stack and enters the event loop. The window is destroyed before the
   `QApplication` object, so shutdown order is correct.
-- `MainWindow` owns its central widget through Qt parent-child ownership. No
+- `MainWindow` lives in the `keymist_ui` static library, which the executable
+  links. It owns its central widget through Qt parent-child ownership, so no
   manual `delete` calls are needed.
-- `resources.qrc` is compiled by AUTORCC. Add future assets under their own
-  prefix and load them through `:/<prefix>/<file>`.
+- `resources.qrc` is compiled by AUTORCC into the executable. Add future assets
+  under their own prefix and load them through `:/<prefix>/<file>`.
+
+The full directory layout and conventions are in
+[Project structure](../architecture/PROJECT_STRUCTURE.md).
 
 ## High-DPI behavior
 

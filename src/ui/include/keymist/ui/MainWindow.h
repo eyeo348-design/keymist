@@ -2,7 +2,7 @@
 
 #include <QMainWindow>
 
-namespace keymist
+namespace keymist::ui
 {
 
 // Minimal top-level window used to verify the Qt 6 Widgets integration. It
@@ -16,4 +16,4 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 };
 
-} // namespace keymist
+} // namespace keymist::ui

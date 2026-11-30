@@ -1,6 +1,7 @@
 # Keymist documentation
 
 - [Architecture overview](architecture/overview.md) — how the planned modules fit together.
+- [Project structure](architecture/PROJECT_STRUCTURE.md) — directory layout, module boundaries, conventions, and dependency direction.
 - [Building from source](development/building.md) — prerequisites and build instructions for Windows and Linux.
 - [Debug and Release configurations](development/BUILD_CONFIGURATIONS.md) — optimization, debug symbols, runtime libraries, sanitizers, and flag inspection.
 - [CMake build system](development/CMAKE_SETUP.md) — presets, build options, extending the build, and troubleshooting.

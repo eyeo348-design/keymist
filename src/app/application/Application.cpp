@@ -1,6 +1,6 @@
 #include "application/Application.h"
 
-#include "window/MainWindow.h"
+#include "keymist/ui/MainWindow.h"
 
 #include <QString>
 
@@ -23,7 +23,7 @@ int Application::run()
 {
     // Stack ownership keeps destruction order correct: the window is destroyed
     // when run() returns, while the QApplication object is still alive.
-    MainWindow window;
+    ::keymist::ui::MainWindow window;
     window.show();
 
     return exec();

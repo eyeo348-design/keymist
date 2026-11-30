@@ -1,4 +1,4 @@
-#include "window/MainWindow.h"
+#include "keymist/ui/MainWindow.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -25,7 +25,7 @@ QString aboutText()
 
 } // namespace
 
-namespace keymist
+namespace keymist::ui
 {
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -51,4 +51,4 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     resize(1280, 800);
 }
 
-} // namespace keymist
+} // namespace keymist::ui

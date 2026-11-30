@@ -1,11 +1,12 @@
 # Keymist desktop application.
 #
-# Qt 6 Widgets is the only UI framework. The editor interface (timeline, media
-# library, preview, properties) is implemented in later phases; this target
-# verifies that the Qt integration is correct.
+# The executable is the composition root: it owns process startup and the Qt
+# application lifecycle, then hands control to the UI module. The editor
+# interface (timeline, media library, preview, properties) is implemented in
+# later phases.
 
-# Qt code generation is scoped to the application, the only Qt consumer, so the
-# tests remain buildable without Qt.
+# Qt code generation is scoped to the executable and its UI module so the tests
+# remain buildable without Qt.
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
@@ -15,12 +16,10 @@ qt_add_executable(keymist
     main.cpp
     application/Application.h
     application/Application.cpp
-    window/MainWindow.h
-    window/MainWindow.cpp
     "${PROJECT_SOURCE_DIR}/resources/resources.qrc"
 )
 
-# Project headers are included as "application/..." and "window/...".
+# Private application headers are included as "application/...".
 target_include_directories(keymist PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
@@ -30,9 +29,8 @@ target_compile_definitions(keymist PRIVATE
 )
 
 target_link_libraries(keymist PRIVATE
+    keymist_ui
     keymist_compile_options
-    Qt6::Core
-    Qt6::Gui
     Qt6::Widgets
 )
 

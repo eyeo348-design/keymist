@@ -21,6 +21,12 @@ option(KEYMIST_ENABLE_WARNINGS
     "Enable compiler warnings (warnings are never treated as errors)" ON)
 option(KEYMIST_ENABLE_INSTALL
     "Generate install rules for the application" ON)
+option(KEYMIST_ENABLE_ASAN
+    "Enable AddressSanitizer for GCC/Clang development builds" OFF)
+option(KEYMIST_ENABLE_UBSAN
+    "Enable UndefinedBehaviorSanitizer for GCC/Clang development builds" OFF)
+option(KEYMIST_ENABLE_DEBUG_DIAGNOSTICS
+    "Enable extra Debug-only diagnostics and frame pointers" OFF)
 
 # ---------------------------------------------------------------------------
 # Language and build layout

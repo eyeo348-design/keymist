@@ -3,7 +3,9 @@
 This document describes the Microsoft C++ toolchain Keymist targets on Windows:
 Visual Studio 2022 (or newer), MSVC v143 or newer, a Windows 10/11 SDK, CMake,
 optional Ninja, Qt 6 Widgets, and Git. It covers detection, configuration,
-building, testing, diagnostics, and the runtime strategy.
+building, testing, diagnostics, and the runtime strategy. Debug/Release flags,
+sanitizers, and flag inspection are covered in
+[Debug and Release configurations](BUILD_CONFIGURATIONS.md).
 
 The commands are PowerShell unless a step explicitly uses `cmd.exe`. Paths in
 examples are placeholders; Keymist never stores machine-specific paths in the

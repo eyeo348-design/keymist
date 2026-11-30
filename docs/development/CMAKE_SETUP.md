@@ -5,6 +5,8 @@ every preset writes into its own directory under `build/`, which Git ignores.
 
 This document covers tooling requirements, the preset workflow, the available
 options, how to extend the build, and how to diagnose common failures.
+Optimization, debug symbols, runtime libraries, sanitizers, and flag inspection
+are covered in [Debug and Release configurations](BUILD_CONFIGURATIONS.md).
 
 ## 1. CMake installation requirements
 
@@ -262,6 +264,10 @@ cmake --build --preset linux-clang-release
 
 Debug and Release use separate build directories, so they can coexist and
 switching configurations never requires reconfiguring or rebuilding the other.
+MSVC Release uses `/O2` and `/MD`; GCC and Clang Release use `-O2` and no debug
+information. Debug keeps `/Od`/`-O0`, symbols, and the Debug runtime. See
+[Debug and Release configurations](BUILD_CONFIGURATIONS.md) for the full flag
+tables and verification results.
 
 ## 11. How to execute tests
 
@@ -457,6 +463,9 @@ help strings.
 | `KEYMIST_BUILD_TESTS` | `ON` | Builds `tests/` and enables CTest. `OFF` leaves the application build intact. |
 | `KEYMIST_ENABLE_WARNINGS` | `ON` | Adds `/W4` (MSVC) or `-Wall -Wextra -Wpedantic` (GCC/Clang). Conformance flags are unaffected. |
 | `KEYMIST_ENABLE_INSTALL` | `ON` | Generates install rules for the application executable. |
+| `KEYMIST_ENABLE_ASAN` | `OFF` | Adds AddressSanitizer for GCC/Clang development builds. Requires a single-config, non-Release build. |
+| `KEYMIST_ENABLE_UBSAN` | `OFF` | Adds UndefinedBehaviorSanitizer for GCC/Clang development builds. Can be combined with ASan. |
+| `KEYMIST_ENABLE_DEBUG_DIAGNOSTICS` | `OFF` | Adds Debug-only compiler diagnostics and frame pointers. Release output is unchanged. |
 
 Override an option after the preset name:
 

@@ -39,6 +39,30 @@ message(STATUS
     "${CMAKE_CXX_COMPILER_VERSION} (C++20)")
 
 # ---------------------------------------------------------------------------
+# Build-type flags
+# ---------------------------------------------------------------------------
+
+# GCC and Clang with the GNU frontend share the -O/-g/-Wall flag family.
+# clang-cl uses MSVC-style flags and is handled separately.
+set(KEYMIST_GNU_STYLE_COMPILER OFF)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set(KEYMIST_GNU_STYLE_COMPILER ON)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
+    AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(KEYMIST_GNU_STYLE_COMPILER ON)
+endif()
+
+if(KEYMIST_GNU_STYLE_COMPILER)
+    # CMake defaults Release to -O3 for GCC and Clang. Keymist standardizes on
+    # -O2: predictable performance without the extra code-size and compile-time
+    # cost. Any other flags the user supplied are preserved.
+    string(REPLACE "-O3" "-O2" KEYMIST_RELEASE_FLAGS
+        "${CMAKE_CXX_FLAGS_RELEASE}")
+    set(CMAKE_CXX_FLAGS_RELEASE "${KEYMIST_RELEASE_FLAGS}" CACHE STRING
+        "Flags used by the C++ compiler during Release builds" FORCE)
+endif()
+
+# ---------------------------------------------------------------------------
 # Shared target options
 # ---------------------------------------------------------------------------
 
@@ -71,4 +95,75 @@ elseif(KEYMIST_ENABLE_WARNINGS)
         -Wextra
         -Wpedantic
     )
+endif()
+
+# ---------------------------------------------------------------------------
+# Optional development diagnostics
+# ---------------------------------------------------------------------------
+
+if(KEYMIST_ENABLE_ASAN OR KEYMIST_ENABLE_UBSAN)
+    if(MSVC OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        message(FATAL_ERROR
+            "KEYMIST_ENABLE_ASAN and KEYMIST_ENABLE_UBSAN are supported only "
+            "with GCC or Clang using the GNU frontend.\n"
+            "Use a Linux GCC/Clang build, or configure with both sanitizer "
+            "options disabled.")
+    endif()
+
+    if(CMAKE_CONFIGURATION_TYPES)
+        message(FATAL_ERROR
+            "Sanitizers require a single-config generator so that the build "
+            "type is known at configure time.\n"
+            "Use Ninja or Unix Makefiles in a separate build directory, for "
+            "example: cmake -S . -B build/linux-asan -G Ninja "
+            "-DCMAKE_BUILD_TYPE=Debug -DKEYMIST_ENABLE_ASAN=ON")
+    endif()
+
+    string(TOUPPER "${CMAKE_BUILD_TYPE}" KEYMIST_BUILD_TYPE_UPPER)
+    if(KEYMIST_BUILD_TYPE_UPPER STREQUAL "RELEASE"
+        OR KEYMIST_BUILD_TYPE_UPPER STREQUAL "MINSIZEREL")
+        message(FATAL_ERROR
+            "Sanitizers are development tools and are not applied to Release "
+            "or MinSizeRel builds.\n"
+            "Configure a Debug or RelWithDebInfo build instead, for example: "
+            "-DCMAKE_BUILD_TYPE=Debug")
+    endif()
+
+    set(KEYMIST_SANITIZER_COMPILE_FLAGS "")
+    set(KEYMIST_SANITIZER_LINK_FLAGS "")
+
+    if(KEYMIST_ENABLE_ASAN)
+        list(APPEND KEYMIST_SANITIZER_COMPILE_FLAGS -fsanitize=address)
+        list(APPEND KEYMIST_SANITIZER_LINK_FLAGS -fsanitize=address)
+    endif()
+
+    if(KEYMIST_ENABLE_UBSAN)
+        list(APPEND KEYMIST_SANITIZER_COMPILE_FLAGS -fsanitize=undefined)
+        list(APPEND KEYMIST_SANITIZER_LINK_FLAGS -fsanitize=undefined)
+    endif()
+
+    # Frame pointers keep sanitizer and profiler stack traces useful.
+    list(APPEND KEYMIST_SANITIZER_COMPILE_FLAGS -fno-omit-frame-pointer)
+
+    target_compile_options(keymist_compile_options INTERFACE
+        ${KEYMIST_SANITIZER_COMPILE_FLAGS})
+    target_link_options(keymist_compile_options INTERFACE
+        ${KEYMIST_SANITIZER_LINK_FLAGS})
+
+    message(STATUS
+        "Keymist sanitizers enabled: ${KEYMIST_SANITIZER_LINK_FLAGS}")
+endif()
+
+if(KEYMIST_ENABLE_DEBUG_DIAGNOSTICS)
+    # Extra diagnostics are Debug-only; Release keeps its normal output.
+    if(MSVC)
+        target_compile_options(keymist_compile_options INTERFACE
+            "$<$<CONFIG:Debug>:/diagnostics:caret>"
+        )
+    elseif(KEYMIST_GNU_STYLE_COMPILER)
+        target_compile_options(keymist_compile_options INTERFACE
+            "$<$<CONFIG:Debug>:-fno-omit-frame-pointer>"
+            "$<$<CONFIG:Debug>:-fdiagnostics-show-option>"
+        )
+    endif()
 endif()

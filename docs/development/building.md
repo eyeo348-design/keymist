@@ -10,7 +10,9 @@ runtime deployment are covered in [Qt 6 Widgets setup](QT6_SETUP.md). Visual
 Studio components, SDK checks, and MSVC diagnostics are covered in
 [MSVC Windows setup](MSVC_WINDOWS_SETUP.md). Linux compilers, distribution
 packages, and the optional Clang presets are covered in
-[Linux toolchain setup](LINUX_TOOLCHAIN_SETUP.md).
+[Linux toolchain setup](LINUX_TOOLCHAIN_SETUP.md). Optimization, debug symbols,
+runtime libraries, sanitizers, and flag inspection are covered in
+[Debug and Release configurations](BUILD_CONFIGURATIONS.md).
 
 ## Prerequisites
 

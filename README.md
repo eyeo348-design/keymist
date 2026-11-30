@@ -77,6 +77,7 @@ implementation and are not part of the build yet.
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Building from source](docs/development/building.md)
+- [Debug and Release configurations](docs/development/BUILD_CONFIGURATIONS.md)
 - [CMake build system](docs/development/CMAKE_SETUP.md)
 - [MSVC Windows setup](docs/development/MSVC_WINDOWS_SETUP.md)
 - [Linux toolchain setup](docs/development/LINUX_TOOLCHAIN_SETUP.md)

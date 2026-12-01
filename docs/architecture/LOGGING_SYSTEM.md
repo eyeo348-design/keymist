@@ -189,21 +189,32 @@ forever and never throws.
 ## 8. Application integration
 
 The composition root (`src/app/application/Application.cpp`) owns the logging
-lifecycle:
+lifecycle through the application lifecycle:
 
-1. On construction it configures the logger through `initializeLogging()`.
-2. The log directory is `QStandardPaths::AppLocalDataLocation` plus `/logs`
-   (for example `%LOCALAPPDATA%\Keymist\logs` on Windows). If that path is
-   unavailable, file logging fails gracefully and console logging remains.
-3. It logs the application version, build configuration, and Qt runtime, then
-   installs the Qt message handler.
+1. `main()` constructs `Application` without touching the logger. Logging is a
+   startup step in `run()`, so a failure can be reported and returned as an exit
+   code.
+2. The runtime environment resolves the per-user paths first and creates the log
+   directory. The logger receives `ApplicationPaths::logsDirectory`, which is
+   `QStandardPaths::AppLocalDataLocation` plus `/logs` (for example
+   `%LOCALAPPDATA%\Keymist\logs` on Windows).
+3. `initializeLogging()` configures the logger, installs the Qt message handler,
+   and logs the application version, build configuration, optional commit, Qt
+   runtime, and runtime paths. If file logging fails, a warning is logged and
+   console logging remains active.
 4. `run()` logs entry to and exit from the event loop.
-5. `shutdownLogging()` uninstalls the Qt handler, logs the shutdown message, and
-   flushes/closes the file. It is idempotent and runs from both `run()` and the
-   destructor.
+5. Logging is registered as a lifecycle cleanup action. Because it initialized
+   early, `completeShutdown()` releases it last: the Qt handler is uninstalled,
+   the shutdown message is logged, and the file is flushed and closed. The action
+   is idempotent and the lifecycle guarantees it runs once.
+
+The full startup and shutdown order is documented in
+[Application lifecycle](APPLICATION_LIFECYCLE.md).
 
 Debug builds default to `Debug`; Release builds default to `Info`. The build
-type is reported through the `KEYMIST_BUILD_TYPE` compile definition.
+type and version come from `ApplicationMetadata`, which is compiled from CMake
+values (`KEYMIST_BUILD_TYPE`, `KEYMIST_VERSION`, and optional
+`KEYMIST_GIT_COMMIT`).
 
 ### Qt message forwarding
 

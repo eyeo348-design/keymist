@@ -6,6 +6,7 @@
 // the event loop.
 
 #include "application/Application.h"
+#include "application/ApplicationExitCode.h"
 #include "keymist/core/errors/ErrorHandler.h"
 
 #include <cstdio>
@@ -26,7 +27,7 @@ int main(int argc, char *argv[])
         std::fprintf(stderr, "Keymist could not continue: %.*s\n",
                      static_cast<int>(error.message().size()),
                      error.message().data());
-        return 1;
+        return static_cast<int>(keymist::ApplicationExitCode::UnexpectedFailure);
     }
     catch (...)
     {
@@ -36,6 +37,6 @@ int main(int argc, char *argv[])
 
         std::fprintf(stderr,
                      "Keymist could not continue due to an unknown error.\n");
-        return 1;
+        return static_cast<int>(keymist::ApplicationExitCode::UnexpectedFailure);
     }
 }

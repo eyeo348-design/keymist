@@ -2,10 +2,10 @@
 
 Keymist is a C++20 desktop application built with Qt 6 Widgets and CMake. This
 document describes the intended module boundaries for version 0.1.x and
-beyond. Today the repository contains the application shell, the minimal Qt
-window, the `keymist_core` logging and error-handling foundations, and the
-toolchain check; the design will be refined through architecture decision
-records as modules are implemented.
+beyond. Today the repository contains the application shell and lifecycle, the
+minimal Qt window, the `keymist_core` logging and error-handling foundations,
+and the toolchain check; the design will be refined through architecture
+decision records as modules are implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -25,7 +25,7 @@ The physical directory layout, header conventions, and dependency rules are in
 
 | Directory | Responsibility |
 | --- | --- |
-| `src/app` | Composition root: application startup, wiring, and global lifecycle. |
+| `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). |
 | `src/core` | Shared foundations. The thread-safe logging system and centralized error handling are implemented; settings, geometry, and remaining utilities will follow. See [Logging system](LOGGING_SYSTEM.md) and [Error handling](ERROR_HANDLING.md). |
 | `src/media` | Media probing, decoding, encoding, and FFmpeg integration. |
 | `src/project` | Project model and persistence. |
@@ -55,6 +55,9 @@ core     -> C++ standard library only
 - `ui` may depend on the model modules; model modules never depend on `ui`.
 - `app` links the modules together and contains no domain logic. No module
   depends on `app`.
+- The application layer owns lifecycle orchestration. `keymist_lifecycle` is
+  Qt-independent so startup and shutdown behavior can be tested without a GUI;
+  the Qt application object and window remain in `app` and `ui`.
 
 The exact direction of dependencies between timeline, effects, and audio will
 be settled when those modules are designed; the diagram is a starting point,

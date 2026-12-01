@@ -1,16 +1,19 @@
 #include "application/Application.h"
 
+#include "application/ApplicationExitCode.h"
 #include "keymist/core/errors/ErrorHandler.h"
 #include "keymist/core/logging/Logger.h"
 #include "keymist/ui/MainWindow.h"
 #include "logging/QtLogAdapter.h"
 
-#include <QStandardPaths>
+#include <QCoreApplication>
 #include <QString>
 #include <QtGlobal>
 
 #include <exception>
 #include <filesystem>
+#include <string_view>
+#include <system_error>
 
 namespace keymist
 {
@@ -18,26 +21,8 @@ namespace keymist
 namespace
 {
 
-// Never write logs into the installation directory. AppLocalDataLocation is a
-// per-user, per-application writable directory on every supported platform.
-std::filesystem::path applicationLogDirectory()
-{
-    const QString base =
-        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-
-    if (base.isEmpty())
-    {
-        return {};
-    }
-
-#if defined(_WIN32)
-    return std::filesystem::path(base.toStdWString()) / "logs";
-#else
-    return std::filesystem::path(base.toStdString()) / "logs";
-#endif
-}
-
-core::logging::LogConfig makeLogConfig()
+core::logging::LogConfig
+makeLogConfig(const std::filesystem::path &logDirectory)
 {
     core::logging::LogConfig config;
 
@@ -50,50 +35,248 @@ core::logging::LogConfig makeLogConfig()
     config.consoleEnabled = true;
     config.fileEnabled = true;
     config.colorsEnabled = true;
-    config.logDirectory = applicationLogDirectory();
+    config.logDirectory = logDirectory;
 
     return config;
 }
 
-const char *buildConfiguration() noexcept
+QString toQString(std::string_view text)
 {
-#if defined(KEYMIST_BUILD_TYPE)
-    return KEYMIST_BUILD_TYPE;
-#elif defined(NDEBUG)
-    return "Release";
-#else
-    return "Debug";
-#endif
+    return QString::fromUtf8(text.data(),
+                             static_cast<qsizetype>(text.size()));
 }
 
 } // namespace
 
-Application::Application(int &argc, char **argv) : QApplication(argc, argv)
+Application::Application(int &argc, char **argv)
+    : QApplication(argc, argv), metadata_(applicationMetadata())
 {
-    configure();
-    initializeLogging();
+    setApplicationName(toQString(metadata_.name));
+    setApplicationDisplayName(toQString(metadata_.name));
+    setApplicationVersion(toQString(metadata_.version));
+
+    if (!metadata_.organization.empty())
+    {
+        setOrganizationName(toQString(metadata_.organization));
+    }
 }
 
 Application::~Application()
 {
-    shutdownLogging();
+    // Normal shutdown already completed in run(). This covers early returns and
+    // construction followed by an exception in main().
+    (void)lifecycle_.completeShutdown();
 }
 
-void Application::configure()
+int Application::run()
 {
-    setApplicationName(QStringLiteral("Keymist"));
-    setApplicationDisplayName(QStringLiteral("Keymist"));
-    setApplicationVersion(QStringLiteral(KEYMIST_VERSION));
+    if (lifecycle_.state() != ApplicationState::Uninitialized)
+    {
+        core::errors::report(
+            core::errors::makeError(
+                core::errors::ErrorCode::InvalidArgument,
+                "Application::run() may only be called once")
+                .withModule("application"));
+
+        return static_cast<int>(ApplicationExitCode::StartupFailure);
+    }
+
+    if (!startUp())
+    {
+        KEYMIST_LOG_CRITICAL("Application startup failed; exiting");
+
+        // Cleanup runs in reverse order for the steps that did initialize.
+        (void)lifecycle_.completeShutdown();
+
+        return static_cast<int>(ApplicationExitCode::StartupFailure);
+    }
+
+    const auto running = lifecycle_.markRunning();
+
+    if (!running)
+    {
+        reportStartupFailure(running.error());
+        (void)lifecycle_.completeShutdown();
+
+        return static_cast<int>(ApplicationExitCode::StartupFailure);
+    }
+
+    mainWindow_->show();
+
+    const int eventLoopExitCode = exec();
+
+    KEYMIST_LOG_INFO("Event loop finished with exit code {}", eventLoopExitCode);
+
+    lifecycle_.requestShutdown();
+    const bool cleanupOk = lifecycle_.completeShutdown();
+
+    if (eventLoopExitCode != 0)
+    {
+        return static_cast<int>(ApplicationExitCode::UnexpectedFailure);
+    }
+
+    if (!cleanupOk)
+    {
+        return static_cast<int>(ApplicationExitCode::ShutdownFailure);
+    }
+
+    return static_cast<int>(ApplicationExitCode::Success);
 }
 
-void Application::initializeLogging()
+bool Application::startUp()
+{
+    const auto begun = lifecycle_.beginInitialization();
+
+    if (!begun)
+    {
+        reportStartupFailure(begun.error());
+        return false;
+    }
+
+    const auto runtime = lifecycle_.initialize(
+        "runtime environment", [this]() {
+            return initializeRuntimeEnvironment();
+        });
+
+    if (!runtime)
+    {
+        reportStartupFailure(runtime.error());
+        return false;
+    }
+
+    const auto logging = lifecycle_.initialize(
+        "logging", [this]() { return initializeLogging(); },
+        [this]() { shutdownLogging(); });
+
+    if (!logging)
+    {
+        reportStartupFailure(logging.error());
+        return false;
+    }
+
+    // Logging is now available, so the successful stages can be recorded.
+    KEYMIST_LOG_INFO("Initialized: runtime environment");
+    KEYMIST_LOG_INFO("Initialized: logging");
+
+    // Error handling needs no separate initialization: it is a value-based
+    // system that reports through the logger. Before the logger exists, report()
+    // falls back to stderr. This line records that the integration is ready.
+    KEYMIST_LOG_INFO("Error handling is ready");
+
+    const auto window = lifecycle_.initialize(
+        "main window", [this]() { return initializeMainWindow(); },
+        [this]() { mainWindow_.reset(); });
+
+    if (!window)
+    {
+        reportStartupFailure(window.error());
+        return false;
+    }
+
+    KEYMIST_LOG_INFO("Initialized: main window");
+
+    const auto handlers = lifecycle_.initialize(
+        "shutdown handlers", [this]() { return connectShutdownHandlers(); });
+
+    if (!handlers)
+    {
+        reportStartupFailure(handlers.error());
+        return false;
+    }
+
+    KEYMIST_LOG_INFO("Initialized: shutdown handlers");
+
+    const auto ready = lifecycle_.markReady();
+
+    if (!ready)
+    {
+        reportStartupFailure(ready.error());
+        return false;
+    }
+
+    KEYMIST_LOG_INFO("Startup complete; application is ready");
+    return true;
+}
+
+core::errors::Result<void> Application::connectShutdownHandlers()
+{
+    const auto connection =
+        connect(this, &QCoreApplication::aboutToQuit, this, [this]() {
+            KEYMIST_LOG_INFO("Qt event loop is about to quit");
+            lifecycle_.requestShutdown();
+        });
+
+    if (!connection)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::InternalFailure,
+                   "Cannot connect the Qt shutdown handler")
+            .withModule("application");
+    }
+
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::initializeRuntimeEnvironment()
+{
+    paths_ = resolveApplicationPaths();
+
+    if (paths_.logsDirectory.empty())
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Cannot determine a writable log directory")
+            .withModule("application");
+    }
+
+    std::error_code ec;
+    std::filesystem::create_directories(paths_.logsDirectory, ec);
+
+    if (!ec && !std::filesystem::is_directory(paths_.logsDirectory, ec))
+    {
+        if (!ec)
+        {
+            ec = std::make_error_code(std::errc::not_a_directory);
+        }
+    }
+
+    if (ec)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::FileWriteFailed,
+                   "Cannot create the log directory")
+            .withModule("application")
+            .withDetail(paths_.logsDirectory.string() + ": " + ec.message())
+            .withContext("during application startup");
+    }
+
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::initializeLogging()
 {
     auto &logger = core::logging::Logger::instance();
-    const bool fileReady = logger.initialize(makeLogConfig());
+    const bool fileReady = logger.initialize(makeLogConfig(paths_.logsDirectory));
 
-    KEYMIST_LOG_INFO("Keymist {} starting", KEYMIST_VERSION);
-    KEYMIST_LOG_INFO("Build configuration: {}", buildConfiguration());
+    // Console logging is active even when the file could not be opened, so the
+    // logger is usable from this point.
+    loggingInitialized_ = true;
+
+    app::logging::installQtMessageHandler();
+
+    KEYMIST_LOG_INFO("Keymist {} starting", metadata_.version);
+    KEYMIST_LOG_INFO("Build configuration: {}", metadata_.buildType);
+
+    if (!metadata_.commit.empty())
+    {
+        KEYMIST_LOG_INFO("Build commit: {}", metadata_.commit);
+    }
+
     KEYMIST_LOG_INFO("Qt runtime: {}", qVersion());
+    KEYMIST_LOG_INFO("Runtime data directory: {}", paths_.dataDirectory);
+    KEYMIST_LOG_INFO("Runtime config directory: {}", paths_.configDirectory);
+    KEYMIST_LOG_INFO("Runtime cache directory: {}", paths_.cacheDirectory);
+    KEYMIST_LOG_INFO("Log directory: {}", paths_.logsDirectory);
 
     if (!fileReady)
     {
@@ -101,29 +284,15 @@ void Application::initializeLogging()
             "File logging is unavailable; console logging remains active");
     }
 
-    app::logging::installQtMessageHandler();
-
-    KEYMIST_LOG_DEBUG("Log directory: {}", applicationLogDirectory());
+    return core::errors::Result<void>::success();
 }
 
-int Application::run()
+core::errors::Result<void> Application::initializeMainWindow()
 {
-    KEYMIST_LOG_INFO("Entering the main event loop");
-
-    int exitCode = 0;
-
-    // Scoped ownership keeps destruction order correct: the window is destroyed
-    // before logging is shut down, while the QApplication object is still alive.
-    {
-        ::keymist::ui::MainWindow window;
-        window.show();
-        exitCode = exec();
-    }
-
-    KEYMIST_LOG_INFO("Event loop finished with exit code {}", exitCode);
-    shutdownLogging();
-
-    return exitCode;
+    // make_unique may throw std::bad_alloc; the lifecycle converts exceptions
+    // from startup actions into a structured error.
+    mainWindow_ = std::make_unique<ui::MainWindow>();
+    return core::errors::Result<void>::success();
 }
 
 bool Application::notify(QObject *receiver, QEvent *event)
@@ -147,6 +316,13 @@ bool Application::notify(QObject *receiver, QEvent *event)
 
 void Application::shutdownLogging() noexcept
 {
+    if (!loggingInitialized_)
+    {
+        return;
+    }
+
+    loggingInitialized_ = false;
+
     auto &logger = core::logging::Logger::instance();
 
     if (!logger.isInitialized())
@@ -157,6 +333,14 @@ void Application::shutdownLogging() noexcept
     app::logging::uninstallQtMessageHandler();
     KEYMIST_LOG_INFO("Keymist shutting down");
     logger.shutdown();
+}
+
+void Application::reportStartupFailure(
+    const core::errors::Error &error) noexcept
+{
+    // The lifecycle already added the failing step as context. Report once, at
+    // the layer that decides startup cannot continue.
+    core::errors::report(error, "application startup failed");
 }
 
 } // namespace keymist

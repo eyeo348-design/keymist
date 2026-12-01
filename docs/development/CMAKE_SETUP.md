@@ -235,10 +235,13 @@ Artifacts:
 
 - `build/windows-msvc-debug/bin/Debug/keymist.exe`
 - `build/windows-msvc-debug/bin/Debug/keymist_cpp20_check.exe`
+- `build/windows-msvc-debug/bin/Debug/keymist_app_lifecycle_test.exe`
 - `build/linux-gcc-debug/bin/keymist`
 - `build/linux-gcc-debug/bin/keymist_cpp20_check`
+- `build/linux-gcc-debug/bin/keymist_app_lifecycle_test`
 - `build/linux-clang-debug/bin/keymist`
 - `build/linux-clang-debug/bin/keymist_cpp20_check`
+- `build/linux-clang-debug/bin/keymist_app_lifecycle_test`
 
 The Visual Studio generator is multi-config, so outputs live in a
 `Debug`/`Release` subdirectory. Ninja is single-config, so they sit directly in
@@ -297,9 +300,17 @@ ctest --preset windows-msvc-debug -R cpp20_check --output-on-failure
 ctest --preset windows-msvc-debug -N
 ```
 
-The current suite contains one check, `cpp20_check`, which verifies the C++20
-language standard and the standard library features Keymist relies on. It does
-not use Qt and runs in both configurations.
+The current suite contains four tests:
+
+| Test | Covers |
+| --- | --- |
+| `cpp20_check` | C++20 language and standard library features. |
+| `core_logging` | Logging levels, formatting, rotation, and thread safety. |
+| `core_errors` | Error values, `Result`, propagation, and reporting. |
+| `app_lifecycle` | Application states, startup order, failure handling, and cleanup. |
+
+None of them requires a visible GUI. `app_lifecycle` links the Qt-independent
+`keymist_lifecycle` library and runs without Qt.
 
 ## 12. How to clean build directories
 
@@ -341,9 +352,9 @@ listed in `.gitignore`.
 
 The source tree is prepared for the modules listed in the architecture
 overview: `core`, `media`, `timeline`, `effects`, `audio`, `project`, and `ui`.
-`core` (logging and error handling), `ui`, and `app` are implemented; the
-others remain placeholders until they contain real code, so no empty targets
-exist.
+`core` (logging and error handling), `ui`, and `app` (including the
+Qt-independent `keymist_lifecycle` library) are implemented; the others remain
+placeholders until they contain real code, so no empty targets exist.
 
 To add a module:
 
@@ -486,14 +497,15 @@ cmake/
 ├── PlatformConfig.cmake    Runtime, build type, artifact layout
 └── Dependencies.cmake      Qt discovery, future FFmpeg discovery
 src/
-├── CMakeLists.txt          Adds enabled source modules
+├── CMakeLists.txt          Adds core, UI, and application targets
 ├── core/CMakeLists.txt     keymist_core library, logging, errors, threads
-├── app/CMakeLists.txt      keymist executable, lifecycle, install rule
+├── app/CMakeLists.txt      keymist_lifecycle, keymist executable, install rule
 └── ui/CMakeLists.txt       keymist_ui library, Qt AUTOMOC
 tests/
 ├── CMakeLists.txt          Adds enabled test directories
 ├── cpp20/                  C++20 verification check
-└── core/                   Logging and error-handling tests
+├── core/                   Logging and error-handling tests
+└── app/                    Qt-independent application lifecycle tests
 ```
 
 The root file stays declarative: options, the language standard, and

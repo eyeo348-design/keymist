@@ -387,20 +387,28 @@ information; the boundary decides.
 
 ## 10. Application-level error boundaries
 
-Keymist has two boundaries today:
+Keymist has three boundaries today:
 
 1. **`main()`** wraps application construction and `run()` in `try`/`catch`.
    A `std::exception` is converted with `fromException`, reported, and followed
-   by a short `stderr` message and a non-zero exit code. An unknown exception is
-   handled the same way.
+   by a short `stderr` message and `ApplicationExitCode::UnexpectedFailure`.
+   An unknown exception is handled the same way.
 2. **`Application::notify`** wraps Qt event delivery. Qt does not support
    exceptions crossing its event loop, so an exception thrown by an event
    handler is converted, reported, and contained by returning `false`.
+3. **`Application` and `ApplicationLifecycle`** handle expected startup
+   failures. Startup actions return `Result<void>`; the first failure is
+   recorded, reported once, and followed by reverse-order cleanup. The process
+   exits with `ApplicationExitCode::StartupFailure` and the main window is never
+   shown.
 
 These boundaries are last resorts. They log diagnostics and fail the current
 operation; they do not pretend the operation succeeded and they do not attempt
 to repair corrupted state. Normal operational failures never reach them because
 they are represented by `Result`.
+
+The startup order, state transitions, cleanup rules, and complete exit-code
+policy are described in [Application lifecycle](APPLICATION_LIFECYCLE.md).
 
 Future worker threads must use the same pattern: catch at the thread entry
 point, convert with `fromException`, report, and return a failure to the owner.

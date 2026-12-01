@@ -5,8 +5,8 @@ conventions for Keymist. It is the reference for where new code, resources,
 tests, tools, and documentation belong.
 
 The structure is intentionally small. Version 0.1.0 contains the application
-shell, a minimal Qt Widgets window, the `keymist_core` logging and
-error-handling foundations, and the toolchain check. The remaining module
+shell and lifecycle, a minimal Qt Widgets window, the `keymist_core` logging
+and error-handling foundations, and the toolchain check. The remaining module
 directories are reserved boundaries, not empty libraries. Nested `include/` and
 `src/` directories are created when a module receives its first real
 implementation file.
@@ -42,7 +42,15 @@ Keymist/
 │   │   ├── main.cpp
 │   │   ├── application/
 │   │   │   ├── Application.h
-│   │   │   └── Application.cpp
+│   │   │   ├── Application.cpp
+│   │   │   ├── ApplicationExitCode.h
+│   │   │   ├── ApplicationLifecycle.h
+│   │   │   ├── ApplicationLifecycle.cpp
+│   │   │   ├── ApplicationMetadata.h
+│   │   │   ├── ApplicationMetadata.cpp
+│   │   │   ├── ApplicationPaths.h
+│   │   │   ├── ApplicationPaths.cpp
+│   │   │   └── ApplicationState.h
 │   │   └── logging/
 │   │       ├── QtLogAdapter.h
 │   │       └── QtLogAdapter.cpp
@@ -99,15 +107,19 @@ Keymist/
 │   ├── cpp20/
 │   │   ├── CMakeLists.txt
 │   │   └── cpp20_check.cpp
-│   └── core/
+│   ├── core/
+│   │   ├── CMakeLists.txt
+│   │   ├── error_test.cpp
+│   │   └── logging_test.cpp
+│   └── app/
 │       ├── CMakeLists.txt
-│       ├── error_test.cpp
-│       └── logging_test.cpp
+│       └── lifecycle_test.cpp
 │
 ├── docs/
 │   ├── README.md
 │   ├── architecture/
 │   │   ├── overview.md
+│   │   ├── APPLICATION_LIFECYCLE.md
 │   │   ├── ERROR_HANDLING.md
 │   │   ├── LOGGING_SYSTEM.md
 │   │   └── PROJECT_STRUCTURE.md
@@ -172,14 +184,26 @@ convention.
 
 ### `src/app/`
 
-The composition root. It owns process startup and the Qt application object,
-creates the main window, and runs the event loop. It may link modules together,
-but it must not contain media decoding, timeline editing, effects processing, or
-other domain logic.
+The composition root. It owns process startup, the Qt application object, the
+main window, and the event loop. It may link modules together, but it must not
+contain media decoding, timeline editing, effects processing, or other domain
+logic.
+
+`src/app` builds two targets:
+
+- `keymist_lifecycle` is a Qt-independent static library containing
+  `ApplicationState`, `ApplicationLifecycle`, `ApplicationExitCode`, and
+  `ApplicationMetadata`. It is built whenever the application or the tests are
+  enabled, including with `KEYMIST_BUILD_APP=OFF`, so lifecycle tests run
+  without Qt.
+- `keymist` is the Qt executable. It adds `Application`, `ApplicationPaths`,
+  the Qt log adapter, and the main entry point. It links `keymist_lifecycle`,
+  `keymist_ui`, and `keymist_core`.
 
 The minimal `MainWindow` is a widget, so it lives in `src/ui`, not in
 `src/app/window`. The application module owns lifecycle; the UI module owns
-widgets.
+widgets. The states, startup order, shutdown, and exit codes are documented in
+[Application lifecycle](APPLICATION_LIFECYCLE.md).
 
 ### `src/ui/`
 
@@ -256,9 +280,10 @@ assets here.
 ### `tests/`
 
 Tests are separate from production code and are never linked into the
-application. `tests/cpp20/` is the toolchain check and `tests/core/` contains
-the logging and error-handling tests. Future module tests belong in
-`tests/<module>/`, for example `tests/timeline/`.
+application. `tests/cpp20/` is the toolchain check, `tests/core/` contains the
+logging and error-handling tests, and `tests/app/` contains the Qt-independent
+application lifecycle tests. Future module tests belong in `tests/<module>/`,
+for example `tests/timeline/`.
 
 Keep test-specific fixtures and assets inside the test directory that uses them.
 Do not make production targets depend on test code.
@@ -367,11 +392,13 @@ The current targets are:
 | Target | Kind | Purpose |
 | --- | --- | --- |
 | `keymist_core` | Static library | Qt-independent foundations: logging and error handling. |
+| `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, and cleanup stack. |
 | `keymist_ui` | Static library | Qt Widgets interface, currently the minimal main window. |
 | `keymist` | Executable | Application entry point and composition root. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
 | `keymist_core_logging_test` | Executable | Logging tests, registered with CTest as `core_logging`. |
 | `keymist_core_errors_test` | Executable | Error-handling tests, registered with CTest as `core_errors`. |
+| `keymist_app_lifecycle_test` | Executable | Lifecycle tests, registered with CTest as `app_lifecycle`. |
 
 ## 7. Where new files should go
 

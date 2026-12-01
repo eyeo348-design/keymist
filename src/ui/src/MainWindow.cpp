@@ -30,7 +30,7 @@ namespace keymist::ui
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
-    setWindowTitle(QStringLiteral("Keymist"));
+    setWindowTitle(QCoreApplication::applicationName());
 
     // Ownership follows Qt conventions: the central widget is parented to the
     // window, and the layout and label are parented to the central widget.

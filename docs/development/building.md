@@ -1,5 +1,9 @@
 # Building Keymist from source
 
+> This page is a companion to the root [BUILDING.md](../../BUILDING.md), which is
+> the consolidated developer guide. For coding conventions, see
+> [CODING_STANDARDS.md](../../CODING_STANDARDS.md).
+
 Keymist 0.1.0 builds a minimal Qt 6 Widgets application and a C++20
 verification program. Creating, configuring, and building the project does not
 require FFmpeg; FFmpeg integration is planned for a later version. The

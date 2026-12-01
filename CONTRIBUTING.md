@@ -13,8 +13,8 @@ please keep changes small, focused, and easy to review.
 
 ## Development setup
 
-Follow [docs/development/building.md](docs/development/building.md) to install
-the toolchain and build the project. Before opening a pull request:
+Follow [BUILDING.md](BUILDING.md) to install the toolchain and build the
+project. Before opening a pull request:
 
 1. Configure and build from a clean build directory.
 2. Run the application to confirm it starts.
@@ -24,6 +24,8 @@ the toolchain and build the project. Before opening a pull request:
 5. Make sure no build output, IDE state, or generated files are staged.
 
 ## Coding guidelines
+
+Follow [CODING_STANDARDS.md](CODING_STANDARDS.md) for the full conventions.
 
 - Write standard C++20. Compiler-specific language extensions are disabled.
 - Match the style of the surrounding code; avoid drive-by reformatting.

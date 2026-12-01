@@ -84,6 +84,8 @@ layouts are created with the first real code.
 
 ## Documentation
 
+- [Building Keymist](BUILDING.md) — configure, build, test, and troubleshoot on Windows and Linux
+- [Coding standards](CODING_STANDARDS.md) — naming, formatting, ownership, errors, logging, Qt, and testing conventions
 - [Architecture overview](docs/architecture/overview.md)
 - [Project structure](docs/architecture/PROJECT_STRUCTURE.md)
 - [Logging system](docs/architecture/LOGGING_SYSTEM.md)

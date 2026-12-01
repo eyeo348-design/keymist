@@ -61,6 +61,8 @@ will be confirmed before the project license is finalized.
 
 - Follow [docs/development/DEPENDENCY_MANAGEMENT.md](docs/development/DEPENDENCY_MANAGEMENT.md)
   when adding a dependency, and record its version, source, and license.
+- Update [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) whenever a dependency
+  is added, upgraded, removed, or redistributed.
 - Do not copy code from HYLO, OpenShot, or any other project.
 - Do not add GPL-licensed code or dependencies without an explicit licensing
   review; Keymist is intended for commercial distribution.

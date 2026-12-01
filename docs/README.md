@@ -16,6 +16,7 @@
 - [Qt 6 Widgets setup](development/QT6_SETUP.md) — Qt requirements, installation, discovery, and running the application.
 - [C++20 setup and verification](development/CPP20_SETUP.md) — compiler requirements, standard enforcement, and the C++20 check.
 - [Decision records](decisions/README.md) — why foundational choices were made.
+- [Third-party notices](../THIRD_PARTY_NOTICES.md) — third-party components, copyright notices, licenses, and redistribution obligations.
 
 Documentation describes the intended design as well as what exists today. At
 version 0.1.0 the repository foundation, the `keymist_core` logging and

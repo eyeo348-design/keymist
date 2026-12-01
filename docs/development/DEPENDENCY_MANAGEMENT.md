@@ -107,6 +107,12 @@ and 6.8 LTS is recommended. The CI Qt version is declared once in
 
 ## 5. License information and verification status
 
+The authoritative record of third-party components, copyright notices, license
+texts, and redistribution obligations is
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) at the repository root.
+License texts are stored in `licenses/third_party/`. This section summarizes the
+status; the notices document is the reference for compliance.
+
 | Dependency | License | Verification | Redistribution obligations |
 | --- | --- | --- | --- |
 | Qt 6 (Core, Gui, Widgets) | LGPLv3, or GPLv2/GPLv3, or commercial (dual/triple licensed) | Verified from Qt's official licensing pages | See below; **requires legal review before distribution** |

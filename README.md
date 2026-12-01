@@ -110,3 +110,5 @@ assume the project may be used, modified, or redistributed until a license is
 chosen and published.
 
 Qt is a third-party dependency and remains governed by its own license terms.
+Third-party components, their copyright notices, and their license texts are
+listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

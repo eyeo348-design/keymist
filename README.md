@@ -45,9 +45,10 @@ cmake --build --preset linux-gcc-debug
 
 Release uses the matching `-release` presets, and tests run with
 `ctest --preset <name>`. See [docs/development/CMAKE_SETUP.md](docs/development/CMAKE_SETUP.md)
-for the full preset list, build options, and troubleshooting, or
-[docs/development/building.md](docs/development/building.md) for prerequisites.
-The directory responsibilities and dependency rules are in
+for the full preset list, build options, and troubleshooting,
+[docs/development/UNIT_TESTING.md](docs/development/UNIT_TESTING.md) for the
+GoogleTest suite, or [docs/development/building.md](docs/development/building.md)
+for prerequisites. The directory responsibilities and dependency rules are in
 [docs/architecture/PROJECT_STRUCTURE.md](docs/architecture/PROJECT_STRUCTURE.md).
 
 ## Repository layout
@@ -67,7 +68,7 @@ The directory responsibilities and dependency rules are in
 │   ├── audio/              Planned: audio processing
 │   └── effects/            Planned: effects
 ├── resources/              Icons, images, fonts, themes, translations, qrc
-├── tests/                  Toolchain check and future module tests
+├── tests/                  Toolchain check and GoogleTest module suites
 ├── tools/development/      Development-only tooling
 └── docs/                   Architecture, development, decisions, user docs
 ```

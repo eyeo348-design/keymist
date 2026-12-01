@@ -13,10 +13,15 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 # Build options
 # ---------------------------------------------------------------------------
 
+# include(CTest) defines BUILD_TESTING and enables testing when it is ON. The
+# Keymist option defaults to the same value, so -DBUILD_TESTING=OFF disables the
+# suite unless KEYMIST_BUILD_TESTS is set explicitly.
+include(CTest)
+
 option(KEYMIST_BUILD_APP
     "Build the Keymist desktop application (requires Qt 6 Widgets)" ON)
 option(KEYMIST_BUILD_TESTS
-    "Build the test suite and enable CTest" ON)
+    "Build the Keymist test suite" ${BUILD_TESTING})
 option(KEYMIST_ENABLE_WARNINGS
     "Enable compiler warnings (warnings are never treated as errors)" ON)
 option(KEYMIST_ENABLE_INSTALL
@@ -51,7 +56,9 @@ if(KEYMIST_ENABLE_INSTALL)
     include(GNUInstallDirs)
 endif()
 
-if(KEYMIST_BUILD_TESTS)
+if(KEYMIST_BUILD_TESTS AND NOT BUILD_TESTING)
+    # include(CTest) enables testing only when BUILD_TESTING is ON. Honour an
+    # explicit KEYMIST_BUILD_TESTS=ON without enabling the feature twice.
     enable_testing()
 endif()
 

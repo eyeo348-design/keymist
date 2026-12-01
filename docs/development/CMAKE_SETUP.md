@@ -235,13 +235,16 @@ Artifacts:
 
 - `build/windows-msvc-debug/bin/Debug/keymist.exe`
 - `build/windows-msvc-debug/bin/Debug/keymist_cpp20_check.exe`
-- `build/windows-msvc-debug/bin/Debug/keymist_app_lifecycle_test.exe`
+- `build/windows-msvc-debug/bin/Debug/keymist_core_tests.exe`
+- `build/windows-msvc-debug/bin/Debug/keymist_app_tests.exe`
 - `build/linux-gcc-debug/bin/keymist`
 - `build/linux-gcc-debug/bin/keymist_cpp20_check`
-- `build/linux-gcc-debug/bin/keymist_app_lifecycle_test`
+- `build/linux-gcc-debug/bin/keymist_core_tests`
+- `build/linux-gcc-debug/bin/keymist_app_tests`
 - `build/linux-clang-debug/bin/keymist`
 - `build/linux-clang-debug/bin/keymist_cpp20_check`
-- `build/linux-clang-debug/bin/keymist_app_lifecycle_test`
+- `build/linux-clang-debug/bin/keymist_core_tests`
+- `build/linux-clang-debug/bin/keymist_app_tests`
 
 The Visual Studio generator is multi-config, so outputs live in a
 `Debug`/`Release` subdirectory. Ninja is single-config, so they sit directly in
@@ -293,24 +296,30 @@ ctest --preset linux-clang-debug
 ctest --preset linux-clang-release
 ```
 
-To run a single test or see the full command line:
+To run one area, a single test, or list every discovered test:
 
 ```powershell
-ctest --preset windows-msvc-debug -R cpp20_check --output-on-failure
+ctest --preset windows-msvc-debug -R LoggingTests --output-on-failure
+ctest --preset windows-msvc-debug -R "LifecycleTests.ShutdownIsIdempotent" --output-on-failure
 ctest --preset windows-msvc-debug -N
 ```
 
-The current suite contains four tests:
+GoogleTest discovery registers every `TEST` and `TEST_F` as its own CTest entry.
+The suite contains the `cpp20_check` toolchain probe plus these groups:
 
-| Test | Covers |
+| Test group | Covers |
 | --- | --- |
 | `cpp20_check` | C++20 language and standard library features. |
-| `core_logging` | Logging levels, formatting, rotation, and thread safety. |
-| `core_errors` | Error values, `Result`, propagation, and reporting. |
-| `app_lifecycle` | Application states, startup order, failure handling, and cleanup. |
+| `LogLevelTests`, `LogConfigTests` | Severity labels, level comparison, and configuration sanitization. |
+| `LoggingTests` | Filtering, formatting, timestamps, source locations, file output, rotation, console output, and concurrent writes. |
+| `ErrorTests` | Error construction, defaults, optional context, source location, and formatting. |
+| `ResultTests` | Success, failure, `Result<void>`, move-only values, invalid access, and propagation. |
+| `ErrorHandlerTests`, `ErrorReportingTests`, `ErrorExceptionTests` | Severity mapping, one-time reporting, and exception conversion. |
+| `LifecycleTests` | States, transitions, startup order, failure handling, cleanup, and exit codes. |
 
-None of them requires a visible GUI. `app_lifecycle` links the Qt-independent
-`keymist_lifecycle` library and runs without Qt.
+None of them requires a visible GUI. The GoogleTest suites link the
+Qt-independent `keymist_core` and `keymist_lifecycle` libraries, so they run
+without Qt. See [Unit testing](UNIT_TESTING.md) for the full infrastructure.
 
 ## 12. How to clean build directories
 
@@ -393,9 +402,10 @@ To add a module:
    )
    ```
 
-5. Add tests under `tests/<module>/` with their own `CMakeLists.txt`, register
-   the subdirectory in `tests/CMakeLists.txt`, and register each test with
-   `add_test()`. Link `keymist_compile_options` there too.
+5. Add GoogleTest files under `tests/<module>/`, link
+   `GTest::gtest_main` and `keymist_test_support`, and register the executable
+   with `gtest_discover_tests()`. Link `keymist_compile_options` there too. See
+   [Unit testing](UNIT_TESTING.md) for a complete example.
 
 No change to the root `CMakeLists.txt` is needed for a new module: `src/` and
 `tests/` are already added conditionally, and new subdirectories are picked up
@@ -426,9 +436,16 @@ definitions.
 3. Never add global `include_directories()` or `link_directories()`. They leak
    into unrelated targets and hide missing dependencies.
 
-4. Do not download dependencies and do not use `FetchContent`. Developers
-   install dependencies locally and point CMake at them with
-   `CMAKE_PREFIX_PATH`.
+4. Production dependencies must be installed locally; do not download them and
+   do not use `FetchContent` for them. Developers install dependencies locally
+   and point CMake at them with `CMAKE_PREFIX_PATH`.
+
+   The one exception is the test-only GoogleTest dependency. It is resolved in
+   `cmake/TestDependencies.cmake`, which is included only from
+   `tests/CMakeLists.txt`. It prefers a local installation and otherwise fetches
+   the pinned `v1.14.0` tag with `FetchContent`. Set
+   `-DKEYMIST_FETCH_GOOGLETEST=OFF` to require a local copy. Production targets
+   never see this dependency.
 
 5. Write an actionable error when a required dependency is missing. Follow the
    Qt pattern in `cmake/Dependencies.cmake`:
@@ -459,6 +476,8 @@ describing how it should be discovered when that work begins.
 | `CMAKE_BUILD_TYPE` appears ignored | A multi-config generator is in use | Pass `--config Debug`/`--config Release`, or use the provided presets. |
 | `compile_commands.json` is missing | The Visual Studio generator does not support it | Configure with `-G Ninja` if you need compile commands. |
 | Tests do not run | The directory was configured with `KEYMIST_BUILD_TESTS=OFF` | Reconfigure with `-DKEYMIST_BUILD_TESTS=ON` and rebuild. |
+| GoogleTest cannot be fetched | No network access and no local GoogleTest | Install GoogleTest and set `CMAKE_PREFIX_PATH`, or configure with `-DKEYMIST_FETCH_GOOGLETEST=OFF` after installing it locally. |
+| `GoogleTest 1.14 or newer was not found` | Fetching is disabled and no suitable local copy exists | Install GoogleTest 1.14+, point `CMAKE_PREFIX_PATH` at it, or set `-DKEYMIST_FETCH_GOOGLETEST=ON`. |
 | `cmake --preset <name>` reports an unknown preset | The preset name is misspelled or the file is missing | Run `cmake --list-presets`, `--list-presets=build`, or `--list-presets=test`. |
 | Application exits immediately on Windows | Qt DLLs are not on `PATH` | Add the Qt `bin` directory to `PATH` or run `windeployqt`. |
 | `--preset` is not recognized at all | CMake is older than 3.20 | Upgrade to CMake 3.21 or newer. |
@@ -474,7 +493,8 @@ help strings.
 | Option | Default | Effect |
 | --- | --- | --- |
 | `KEYMIST_BUILD_APP` | `ON` | Builds the Qt 6 Widgets application. `OFF` skips Qt entirely. |
-| `KEYMIST_BUILD_TESTS` | `ON` | Builds `tests/` and enables CTest. `OFF` leaves the application build intact. |
+| `KEYMIST_BUILD_TESTS` | `BUILD_TESTING` (ON) | Builds `tests/`, configures GoogleTest, and enables CTest. `OFF` leaves the application build intact and skips GoogleTest entirely. |
+| `KEYMIST_FETCH_GOOGLETEST` | `ON` | Fetches the pinned GoogleTest `v1.14.0` release when no local installation is found. Set to `OFF` to require a local GoogleTest. Ignored when tests are disabled. |
 | `KEYMIST_ENABLE_WARNINGS` | `ON` | Adds `/W4` (MSVC) or `-Wall -Wextra -Wpedantic` (GCC/Clang). Conformance flags are unaffected. |
 | `KEYMIST_ENABLE_INSTALL` | `ON` | Generates install rules for the application executable. |
 | `KEYMIST_ENABLE_ASAN` | `OFF` | Adds AddressSanitizer for GCC/Clang development builds. Requires a single-config, non-Release build. |
@@ -495,16 +515,18 @@ CMakePresets.json           Configure, build, and test presets
 cmake/
 ├── CompilerOptions.cmake   Compiler validation, flags, sanitizers
 ├── PlatformConfig.cmake    Runtime, build type, artifact layout
-└── Dependencies.cmake      Qt discovery, future FFmpeg discovery
+├── Dependencies.cmake      Qt discovery, future FFmpeg discovery
+└── TestDependencies.cmake  Test-only GoogleTest discovery and fetching
 src/
 ├── CMakeLists.txt          Adds core, UI, and application targets
 ├── core/CMakeLists.txt     keymist_core library, logging, errors, threads
 ├── app/CMakeLists.txt      keymist_lifecycle, keymist executable, install rule
 └── ui/CMakeLists.txt       keymist_ui library, Qt AUTOMOC
 tests/
-├── CMakeLists.txt          Adds enabled test directories
+├── CMakeLists.txt          Configures GoogleTest and test subdirectories
+├── support/                TemporaryDirectory and shared test helpers
 ├── cpp20/                  C++20 verification check
-├── core/                   Logging and error-handling tests
+├── core/                   Logging and error-handling GoogleTest suites
 └── app/                    Qt-independent application lifecycle tests
 ```
 

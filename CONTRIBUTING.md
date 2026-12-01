@@ -18,8 +18,10 @@ the toolchain and build the project. Before opening a pull request:
 
 1. Configure and build from a clean build directory.
 2. Run the application to confirm it starts.
-3. Run the test suite once tests exist (`ctest --test-dir build`).
-4. Make sure no build output, IDE state, or generated files are staged.
+3. Run the test suite (`ctest --preset windows-msvc-debug`, or see
+   [docs/development/UNIT_TESTING.md](docs/development/UNIT_TESTING.md)).
+4. Add or update tests for behavior you change.
+5. Make sure no build output, IDE state, or generated files are staged.
 
 ## Coding guidelines
 

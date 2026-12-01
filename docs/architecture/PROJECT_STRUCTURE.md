@@ -104,16 +104,22 @@ Keymist/
 │
 ├── tests/
 │   ├── CMakeLists.txt
+│   ├── support/
+│   │   ├── TemporaryDirectory.h
+│   │   └── TestHelpers.h
 │   ├── cpp20/
 │   │   ├── CMakeLists.txt
 │   │   └── cpp20_check.cpp
 │   ├── core/
 │   │   ├── CMakeLists.txt
-│   │   ├── error_test.cpp
-│   │   └── logging_test.cpp
+│   │   ├── errors/
+│   │   │   └── error_test.cpp
+│   │   └── logging/
+│   │       └── logging_test.cpp
 │   └── app/
 │       ├── CMakeLists.txt
-│       └── lifecycle_test.cpp
+│       └── lifecycle/
+│           └── lifecycle_test.cpp
 │
 ├── docs/
 │   ├── README.md
@@ -281,12 +287,15 @@ assets here.
 
 Tests are separate from production code and are never linked into the
 application. `tests/cpp20/` is the toolchain check, `tests/core/` contains the
-logging and error-handling tests, and `tests/app/` contains the Qt-independent
-application lifecycle tests. Future module tests belong in `tests/<module>/`,
-for example `tests/timeline/`.
+logging and error-handling GoogleTest suites, and `tests/app/` contains the
+Qt-independent application lifecycle tests. `tests/support/` holds the small
+shared helpers (`TemporaryDirectory` and file-reading utilities). GoogleTest is
+a test-only dependency configured in `cmake/TestDependencies.cmake`. Future
+module tests belong in `tests/<module>/`, for example `tests/timeline/`.
 
 Keep test-specific fixtures and assets inside the test directory that uses them.
-Do not make production targets depend on test code.
+Do not make production targets depend on test code or GoogleTest. See
+[Unit testing](../development/UNIT_TESTING.md) for the structure and commands.
 
 ### `docs/`
 
@@ -396,9 +405,9 @@ The current targets are:
 | `keymist_ui` | Static library | Qt Widgets interface, currently the minimal main window. |
 | `keymist` | Executable | Application entry point and composition root. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
-| `keymist_core_logging_test` | Executable | Logging tests, registered with CTest as `core_logging`. |
-| `keymist_core_errors_test` | Executable | Error-handling tests, registered with CTest as `core_errors`. |
-| `keymist_app_lifecycle_test` | Executable | Lifecycle tests, registered with CTest as `app_lifecycle`. |
+| `keymist_core_tests` | Executable | GoogleTest suites for logging and error handling, discovered as individual CTest entries. |
+| `keymist_app_tests` | Executable | GoogleTest suites for the application lifecycle, discovered as individual CTest entries. |
+| `keymist_test_support` | Interface | Header-only `TemporaryDirectory` and file helpers shared by test targets. |
 
 ## 7. Where new files should go
 

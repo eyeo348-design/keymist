@@ -1,11 +1,17 @@
-add_executable(keymist_app_lifecycle_test
-    lifecycle_test.cpp
+# Unit tests for the Qt-independent application lifecycle library. The tests do
+# not link Qt and do not create a window, so they run headlessly.
+
+add_executable(keymist_app_tests
+    lifecycle/lifecycle_test.cpp
 )
 
-target_link_libraries(keymist_app_lifecycle_test PRIVATE
+target_link_libraries(keymist_app_tests PRIVATE
     keymist_lifecycle
     keymist_compile_options
-    Threads::Threads
+    keymist_test_support
+    GTest::gtest_main
 )
 
-add_test(NAME app_lifecycle COMMAND keymist_app_lifecycle_test)
+gtest_discover_tests(keymist_app_tests
+    DISCOVERY_TIMEOUT 30
+)

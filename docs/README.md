@@ -7,7 +7,8 @@
 - [Application lifecycle](architecture/APPLICATION_LIFECYCLE.md) — states, startup order, failure handling, shutdown, resource cleanup, Qt integration, runtime directories, and exit codes.
 - [Building from source](development/building.md) — prerequisites and build instructions for Windows and Linux.
 - [Debug and Release configurations](development/BUILD_CONFIGURATIONS.md) — optimization, debug symbols, runtime libraries, sanitizers, and flag inspection.
-- [CMake build system](development/CMAKE_SETUP.md) — presets, build options, extending the build, and troubleshooting.
+- [CMake build system](development/CMAKE_SETUP.md) - presets, build options, extending the build, and troubleshooting.
+- [Unit testing](development/UNIT_TESTING.md) - GoogleTest, CTest discovery, test organization, isolation, and commands.
 - [MSVC Windows setup](development/MSVC_WINDOWS_SETUP.md) — Visual Studio components, MSVC and SDK checks, presets, diagnostics, and deployment preparation.
 - [Linux toolchain setup](development/LINUX_TOOLCHAIN_SETUP.md) — GCC and Clang requirements, Linux presets, Qt packages, and distribution commands.
 - [Qt 6 Widgets setup](development/QT6_SETUP.md) — Qt requirements, installation, discovery, and running the application.

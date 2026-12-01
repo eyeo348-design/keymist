@@ -268,9 +268,10 @@ Logging must never crash the application. The guarantees are:
 
 ## 11. Testing
 
-`tests/core/logging_test.cpp` builds as `keymist_core_logging_test` and is
-registered with CTest as `core_logging`. It uses temporary directories and
-covers:
+`tests/core/logging/logging_test.cpp` is part of the `keymist_core_tests`
+executable. GoogleTest discovery registers each `TEST` and `TEST_F` as its own
+CTest entry under the `LoggingTests`, `LogLevelTests`, and `LogConfigTests`
+suites. The tests use temporary directories and cover:
 
 - level filtering and severity labels;
 - formatting, escapes, missing and extra arguments;
@@ -282,11 +283,15 @@ covers:
 - runtime configuration changes;
 - log file name sanitization.
 
-The test target links only `keymist_core`, so it runs without Qt. Run it with:
+The test target links only `keymist_core`, so it runs without Qt. Run the
+logging suite with:
 
 ```powershell
-ctest --preset windows-msvc-debug -R core_logging --output-on-failure
+ctest --preset windows-msvc-debug -R LoggingTests --output-on-failure
 ```
+
+See [Unit testing](../development/UNIT_TESTING.md) for the full test
+infrastructure.
 
 ## 12. Practices and troubleshooting
 

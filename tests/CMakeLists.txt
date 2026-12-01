@@ -11,7 +11,7 @@
 include(TestDependencies)
 include(GoogleTest)
 
-find_package(Threads REQUIRED)
+# Threads::Threads is discovered centrally in cmake/Dependencies.cmake.
 
 # Shared, header-only helpers such as TemporaryDirectory. It is an interface
 # target so each test executable opts in without duplicating include paths.

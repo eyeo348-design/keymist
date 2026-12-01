@@ -4,9 +4,12 @@
 # KEYMIST_BUILD_TESTS=OFF never looks for or downloads GoogleTest, so the
 # production dependency graph stays free of test frameworks.
 #
+# It uses the version pins from cmake/Dependencies.cmake, which the root
+# CMakeLists.txt includes earlier, so GoogleTest is declared in one place.
+#
 # GoogleTest is resolved in this order:
-#   1. a locally installed GoogleTest 1.14 or newer (find_package);
-#   2. a pinned FetchContent checkout of the v1.14.0 release tag, when
+#   1. a locally installed GoogleTest (find_package);
+#   2. a pinned FetchContent checkout of the release tag, when
 #      KEYMIST_FETCH_GOOGLETEST is ON (the default).
 #
 # Disable automatic fetching with -DKEYMIST_FETCH_GOOGLETEST=OFF to require a
@@ -16,7 +19,7 @@
 option(KEYMIST_FETCH_GOOGLETEST
     "Download GoogleTest when it is not installed locally" ON)
 
-find_package(GTest 1.14 QUIET)
+find_package(GTest ${KEYMIST_GOOGLETEST_MIN_VERSION} QUIET)
 
 if(GTest_FOUND)
     if(GTest_VERSION)
@@ -27,12 +30,11 @@ if(GTest_FOUND)
 else()
     if(NOT KEYMIST_FETCH_GOOGLETEST)
         message(FATAL_ERROR
-            "GoogleTest 1.14 or newer was not found, and automatic fetching is "
-            "disabled (KEYMIST_FETCH_GOOGLETEST=OFF).\n"
-            "Install GoogleTest for your platform (for example through vcpkg, "
-            "a distribution package, or a source build) and point "
-            "CMAKE_PREFIX_PATH at it, or configure with "
-            "-DKEYMIST_FETCH_GOOGLETEST=ON.")
+            "GoogleTest ${KEYMIST_GOOGLETEST_MIN_VERSION} or newer was not "
+            "found, and automatic fetching is disabled "
+            "(KEYMIST_FETCH_GOOGLETEST=OFF).\n"
+            "Install GoogleTest for your platform and point CMAKE_PREFIX_PATH "
+            "at it, or configure with -DKEYMIST_FETCH_GOOGLETEST=ON.")
     endif()
 
     include(FetchContent)
@@ -43,13 +45,21 @@ else()
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 
+    # UPDATE_DISCONNECTED keeps later configures from running a Git update on an
+    # already downloaded copy, which avoids needless network use. The first
+    # configure still downloads the pinned tag. For a fully offline build where
+    # the sources are already present, configure with
+    # -DFETCHCONTENT_FULLY_DISCONNECTED=ON. After changing the tag, delete
+    # build/<preset>/_deps so the new revision is downloaded.
     FetchContent_Declare(googletest
         GIT_REPOSITORY https://github.com/google/googletest.git
-        GIT_TAG v1.14.0
+        GIT_TAG ${KEYMIST_GOOGLETEST_TAG}
         GIT_SHALLOW TRUE
         GIT_PROGRESS TRUE
+        UPDATE_DISCONNECTED TRUE
     )
 
     FetchContent_MakeAvailable(googletest)
-    message(STATUS "GoogleTest 1.14.0 fetched from source")
+    message(STATUS
+        "GoogleTest ${KEYMIST_GOOGLETEST_TAG} provided by FetchContent")
 endif()

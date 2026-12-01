@@ -3,8 +3,8 @@
 # The logging and error-handling systems are the first components. Future
 # modules (media, project, timeline, audio, effects) may depend on core, but
 # core must never depend on them or on Qt.
-
-find_package(Threads REQUIRED)
+#
+# Threads::Threads is discovered centrally in cmake/Dependencies.cmake.
 
 add_library(keymist_core STATIC
     include/keymist/core/errors/Error.h

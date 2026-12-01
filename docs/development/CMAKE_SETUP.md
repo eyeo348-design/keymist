@@ -418,7 +418,9 @@ regenerates.
 ## 14. How to add a new dependency
 
 Dependency discovery belongs in `cmake/Dependencies.cmake`, never inside target
-definitions.
+definitions. Version pins live there too, so a version is declared once. The full
+policy, including the dependency registry and license status, is in
+[Dependency management](DEPENDENCY_MANAGEMENT.md).
 
 1. Search only when a target needs the dependency, so optional components stay
    configurable:
@@ -446,7 +448,7 @@ definitions.
    The one exception is the test-only GoogleTest dependency. It is resolved in
    `cmake/TestDependencies.cmake`, which is included only from
    `tests/CMakeLists.txt`. It prefers a local installation and otherwise fetches
-   the pinned `v1.14.0` tag with `FetchContent`. Set
+   the pinned tag declared in `cmake/Dependencies.cmake` with `FetchContent`. Set
    `-DKEYMIST_FETCH_GOOGLETEST=OFF` to require a local copy. Production targets
    never see this dependency.
 
@@ -518,7 +520,7 @@ CMakePresets.json           Configure, build, and test presets
 cmake/
 ├── CompilerOptions.cmake   Compiler validation, flags, sanitizers
 ├── PlatformConfig.cmake    Runtime, build type, artifact layout
-├── Dependencies.cmake      Qt discovery, future FFmpeg discovery
+├── Dependencies.cmake      Version pins, Threads, Qt discovery, future FFmpeg discovery
 └── TestDependencies.cmake  Test-only GoogleTest discovery and fetching
 src/
 ├── CMakeLists.txt          Adds core, UI, and application targets

@@ -19,6 +19,7 @@ target_include_directories(keymist_ui PUBLIC
 )
 
 target_link_libraries(keymist_ui PUBLIC
+    keymist_core
     keymist_compile_options
     Qt6::Widgets
 )

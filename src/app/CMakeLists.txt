@@ -16,6 +16,8 @@ qt_add_executable(keymist
     main.cpp
     application/Application.h
     application/Application.cpp
+    logging/QtLogAdapter.h
+    logging/QtLogAdapter.cpp
     "${PROJECT_SOURCE_DIR}/resources/resources.qrc"
 )
 
@@ -26,9 +28,11 @@ target_include_directories(keymist PRIVATE
 
 target_compile_definitions(keymist PRIVATE
     KEYMIST_VERSION="${PROJECT_VERSION}"
+    KEYMIST_BUILD_TYPE="$<CONFIG>"
 )
 
 target_link_libraries(keymist PRIVATE
+    keymist_core
     keymist_ui
     keymist_compile_options
     Qt6::Widgets

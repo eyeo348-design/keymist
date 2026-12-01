@@ -12,6 +12,7 @@ class Application final : public QApplication
 {
 public:
     Application(int &argc, char **argv);
+    ~Application() override;
 
     // Creates the main window, shows it, and runs the Qt event loop. The return
     // value is the process exit code.
@@ -19,6 +20,8 @@ public:
 
 private:
     void configure();
+    void initializeLogging();
+    void shutdownLogging() noexcept;
 };
 
 } // namespace keymist

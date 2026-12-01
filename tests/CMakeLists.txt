@@ -9,3 +9,4 @@
 find_package(Threads REQUIRED)
 
 add_subdirectory(cpp20)
+add_subdirectory(core)

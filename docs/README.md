@@ -2,6 +2,7 @@
 
 - [Architecture overview](architecture/overview.md) — how the planned modules fit together.
 - [Project structure](architecture/PROJECT_STRUCTURE.md) — directory layout, module boundaries, conventions, and dependency direction.
+- [Logging system](architecture/LOGGING_SYSTEM.md) — the core logger: levels, formatting, configuration, rotation, thread safety, and Qt forwarding.
 - [Building from source](development/building.md) — prerequisites and build instructions for Windows and Linux.
 - [Debug and Release configurations](development/BUILD_CONFIGURATIONS.md) — optimization, debug symbols, runtime libraries, sanitizers, and flag inspection.
 - [CMake build system](development/CMAKE_SETUP.md) — presets, build options, extending the build, and troubleshooting.
@@ -12,5 +13,5 @@
 - [Decision records](decisions/README.md) — why foundational choices were made.
 
 Documentation describes the intended design as well as what exists today. At
-version 0.1.0 only the repository foundation and a minimal application entry
-point are implemented.
+version 0.1.0 only the repository foundation, the `keymist_core` logging system,
+and a minimal application entry point are implemented.

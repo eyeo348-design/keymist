@@ -341,22 +341,24 @@ listed in `.gitignore`.
 
 The source tree is prepared for the modules listed in the architecture
 overview: `core`, `media`, `timeline`, `effects`, `audio`, `project`, and `ui`.
-They are placeholders until they contain real code, so no empty targets exist.
+`core` (logging), `ui`, and `app` are implemented; the others remain
+placeholders until they contain real code, so no empty targets exist.
 
 To add a module:
 
 1. Create the directory and its sources, for example
-   `src/core/` with `Core.cpp` and `Core.h`.
-2. Add `src/core/CMakeLists.txt`:
+   `src/media/` with `MediaProbe.cpp` and `MediaProbe.h`.
+2. Add `src/media/CMakeLists.txt`:
 
    ```cmake
-   add_library(keymist_core STATIC
-       Core.cpp
-       Core.h
+   add_library(keymist_media STATIC
+       MediaProbe.cpp
+       MediaProbe.h
    )
 
-   target_link_libraries(keymist_core PUBLIC
+   target_link_libraries(keymist_media PUBLIC
        keymist_compile_options
+       keymist_core
    )
    ```
 
@@ -366,7 +368,7 @@ To add a module:
 3. Register the directory in `src/CMakeLists.txt`:
 
    ```cmake
-   add_subdirectory(core)
+   add_subdirectory(media)
    ```
 
 4. Link it from the consumers, for example in `src/app/CMakeLists.txt`:
@@ -374,7 +376,7 @@ To add a module:
    ```cmake
    target_link_libraries(keymist PRIVATE
        keymist_compile_options
-       keymist_core
+       keymist_media
        Qt6::Widgets
    )
    ```
@@ -484,11 +486,13 @@ cmake/
 └── Dependencies.cmake      Qt discovery, future FFmpeg discovery
 src/
 ├── CMakeLists.txt          Adds enabled source modules
+├── core/CMakeLists.txt     keymist_core library, logging, threads
 ├── app/CMakeLists.txt      keymist executable, lifecycle, install rule
 └── ui/CMakeLists.txt       keymist_ui library, Qt AUTOMOC
 tests/
 ├── CMakeLists.txt          Adds enabled test directories
-└── cpp20/                  C++20 verification check
+├── cpp20/                  C++20 verification check
+└── core/                   Logging tests
 ```
 
 The root file stays declarative: options, the language standard, and

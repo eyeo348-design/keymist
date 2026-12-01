@@ -1,16 +1,23 @@
 # Keymist core: shared, Qt-independent foundations.
 #
-# The logging system is the first component. Future modules (media, project,
-# timeline, audio, effects) may depend on core, but core must never depend on
-# them or on Qt.
+# The logging and error-handling systems are the first components. Future
+# modules (media, project, timeline, audio, effects) may depend on core, but
+# core must never depend on them or on Qt.
 
 find_package(Threads REQUIRED)
 
 add_library(keymist_core STATIC
+    include/keymist/core/errors/Error.h
+    include/keymist/core/errors/ErrorCategory.h
+    include/keymist/core/errors/ErrorCode.h
+    include/keymist/core/errors/ErrorHandler.h
+    include/keymist/core/errors/Result.h
     include/keymist/core/logging/LogConfig.h
     include/keymist/core/logging/LogLevel.h
     include/keymist/core/logging/LogRecord.h
     include/keymist/core/logging/Logger.h
+    src/errors/Error.cpp
+    src/errors/ErrorHandler.cpp
     src/logging/LogConfig.cpp
     src/logging/LogFormatter.cpp
     src/logging/LogFormatter.h

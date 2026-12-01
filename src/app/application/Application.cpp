@@ -1,5 +1,6 @@
 #include "application/Application.h"
 
+#include "keymist/core/errors/ErrorHandler.h"
 #include "keymist/core/logging/Logger.h"
 #include "keymist/ui/MainWindow.h"
 #include "logging/QtLogAdapter.h"
@@ -8,6 +9,7 @@
 #include <QString>
 #include <QtGlobal>
 
+#include <exception>
 #include <filesystem>
 
 namespace keymist
@@ -122,6 +124,25 @@ int Application::run()
     shutdownLogging();
 
     return exitCode;
+}
+
+bool Application::notify(QObject *receiver, QEvent *event)
+{
+    try
+    {
+        return QApplication::notify(receiver, event);
+    }
+    catch (const std::exception &exception)
+    {
+        core::errors::report(core::errors::fromException(exception));
+        return false;
+    }
+    catch (...)
+    {
+        core::errors::report(
+            core::errors::fromException(std::current_exception()));
+        return false;
+    }
 }
 
 void Application::shutdownLogging() noexcept

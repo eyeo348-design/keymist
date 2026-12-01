@@ -5,10 +5,11 @@ conventions for Keymist. It is the reference for where new code, resources,
 tests, tools, and documentation belong.
 
 The structure is intentionally small. Version 0.1.0 contains the application
-shell, a minimal Qt Widgets window, the `keymist_core` logging foundation, and
-the toolchain check. The remaining module directories are reserved boundaries,
-not empty libraries. Nested `include/` and `src/` directories are created when a
-module receives its first real implementation file.
+shell, a minimal Qt Widgets window, the `keymist_core` logging and
+error-handling foundations, and the toolchain check. The remaining module
+directories are reserved boundaries, not empty libraries. Nested `include/` and
+`src/` directories are created when a module receives its first real
+implementation file.
 
 For the high-level module design, see
 [Architecture overview](overview.md). For build commands, see
@@ -58,12 +59,21 @@ Keymist/
 │   │   ├── include/
 │   │   │   └── keymist/
 │   │   │       └── core/
+│   │   │           ├── errors/
+│   │   │           │   ├── Error.h
+│   │   │           │   ├── ErrorCategory.h
+│   │   │           │   ├── ErrorCode.h
+│   │   │           │   ├── ErrorHandler.h
+│   │   │           │   └── Result.h
 │   │   │           └── logging/
 │   │   │               ├── LogConfig.h
 │   │   │               ├── LogLevel.h
 │   │   │               ├── LogRecord.h
 │   │   │               └── Logger.h
 │   │   └── src/
+│   │       ├── errors/
+│   │       │   ├── Error.cpp
+│   │       │   └── ErrorHandler.cpp
 │   │       └── logging/
 │   │           ├── LogConfig.cpp
 │   │           ├── LogFormatter.h
@@ -91,12 +101,15 @@ Keymist/
 │   │   └── cpp20_check.cpp
 │   └── core/
 │       ├── CMakeLists.txt
+│       ├── error_test.cpp
 │       └── logging_test.cpp
 │
 ├── docs/
 │   ├── README.md
 │   ├── architecture/
 │   │   ├── overview.md
+│   │   ├── ERROR_HANDLING.md
+│   │   ├── LOGGING_SYSTEM.md
 │   │   └── PROJECT_STRUCTURE.md
 │   ├── development/
 │   ├── decisions/
@@ -180,11 +193,12 @@ timeline, audio, or effect algorithms.
 
 ### `src/core/`
 
-Shared foundations used by other modules. The thread-safe logging system is
-implemented in the `keymist_core` static library under
-`include/keymist/core/logging/` and `src/logging/`. Future responsibilities
-include common value types, time and duration, error handling, and
-application-wide utilities. See [Logging system](LOGGING_SYSTEM.md).
+Shared foundations used by other modules. The thread-safe logging system and
+the centralized error-handling system are implemented in the `keymist_core`
+static library under `include/keymist/core/` and `src/`. Future responsibilities
+include common value types, time and duration, settings, and application-wide
+utilities. See [Logging system](LOGGING_SYSTEM.md) and
+[Error handling](ERROR_HANDLING.md).
 
 Core must remain independent of Qt and the UI. Prefer the C++ standard library.
 If a Qt type is unavoidable, isolate it behind a small interface or adapter
@@ -243,8 +257,8 @@ assets here.
 
 Tests are separate from production code and are never linked into the
 application. `tests/cpp20/` is the toolchain check and `tests/core/` contains
-the logging tests. Future module tests belong in `tests/<module>/`, for example
-`tests/timeline/`.
+the logging and error-handling tests. Future module tests belong in
+`tests/<module>/`, for example `tests/timeline/`.
 
 Keep test-specific fixtures and assets inside the test directory that uses them.
 Do not make production targets depend on test code.
@@ -352,11 +366,12 @@ The current targets are:
 
 | Target | Kind | Purpose |
 | --- | --- | --- |
-| `keymist_core` | Static library | Qt-independent foundations, currently the logging system. |
+| `keymist_core` | Static library | Qt-independent foundations: logging and error handling. |
 | `keymist_ui` | Static library | Qt Widgets interface, currently the minimal main window. |
 | `keymist` | Executable | Application entry point and composition root. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
 | `keymist_core_logging_test` | Executable | Logging tests, registered with CTest as `core_logging`. |
+| `keymist_core_errors_test` | Executable | Error-handling tests, registered with CTest as `core_errors`. |
 
 ## 7. Where new files should go
 

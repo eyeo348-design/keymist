@@ -8,7 +8,8 @@ only calls the logging macros.
 
 This document describes the implemented design. For the surrounding module
 boundaries, see [Architecture overview](overview.md) and
-[Project structure](PROJECT_STRUCTURE.md).
+[Project structure](PROJECT_STRUCTURE.md). For how failures are represented and
+propagated before they are logged, see [Error handling](ERROR_HANDLING.md).
 
 ## 1. Goals and constraints
 

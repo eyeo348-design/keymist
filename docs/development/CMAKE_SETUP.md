@@ -341,8 +341,9 @@ listed in `.gitignore`.
 
 The source tree is prepared for the modules listed in the architecture
 overview: `core`, `media`, `timeline`, `effects`, `audio`, `project`, and `ui`.
-`core` (logging), `ui`, and `app` are implemented; the others remain
-placeholders until they contain real code, so no empty targets exist.
+`core` (logging and error handling), `ui`, and `app` are implemented; the
+others remain placeholders until they contain real code, so no empty targets
+exist.
 
 To add a module:
 
@@ -486,13 +487,13 @@ cmake/
 └── Dependencies.cmake      Qt discovery, future FFmpeg discovery
 src/
 ├── CMakeLists.txt          Adds enabled source modules
-├── core/CMakeLists.txt     keymist_core library, logging, threads
+├── core/CMakeLists.txt     keymist_core library, logging, errors, threads
 ├── app/CMakeLists.txt      keymist executable, lifecycle, install rule
 └── ui/CMakeLists.txt       keymist_ui library, Qt AUTOMOC
 tests/
 ├── CMakeLists.txt          Adds enabled test directories
 ├── cpp20/                  C++20 verification check
-└── core/                   Logging tests
+└── core/                   Logging and error-handling tests
 ```
 
 The root file stays declarative: options, the language standard, and

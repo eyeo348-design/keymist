@@ -3,9 +3,9 @@
 Keymist is a C++20 desktop application built with Qt 6 Widgets and CMake. This
 document describes the intended module boundaries for version 0.1.x and
 beyond. Today the repository contains the application shell, the minimal Qt
-window, the `keymist_core` logging foundation, and the toolchain check; the
-design will be refined through architecture decision records as modules are
-implemented.
+window, the `keymist_core` logging and error-handling foundations, and the
+toolchain check; the design will be refined through architecture decision
+records as modules are implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -26,7 +26,7 @@ The physical directory layout, header conventions, and dependency rules are in
 | Directory | Responsibility |
 | --- | --- |
 | `src/app` | Composition root: application startup, wiring, and global lifecycle. |
-| `src/core` | Shared foundations. The thread-safe logging system is implemented; settings, geometry, and error handling will follow. See [Logging system](LOGGING_SYSTEM.md). |
+| `src/core` | Shared foundations. The thread-safe logging system and centralized error handling are implemented; settings, geometry, and remaining utilities will follow. See [Logging system](LOGGING_SYSTEM.md) and [Error handling](ERROR_HANDLING.md). |
 | `src/media` | Media probing, decoding, encoding, and FFmpeg integration. |
 | `src/project` | Project model and persistence. |
 | `src/timeline` | Timeline data model, tracks, clips, and editing operations. |

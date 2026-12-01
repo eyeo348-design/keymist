@@ -2,6 +2,8 @@
 
 #include <QApplication>
 
+class QEvent;
+
 namespace keymist
 {
 
@@ -17,6 +19,12 @@ public:
     // Creates the main window, shows it, and runs the Qt event loop. The return
     // value is the process exit code.
     int run();
+
+    // Last-resort boundary for exceptions thrown by event handlers. Qt does not
+    // support exceptions crossing its event loop, so they are converted into an
+    // Error, reported, and contained here. This is not an attempt to recover
+    // from corrupted state.
+    bool notify(QObject *receiver, QEvent *event) override;
 
 private:
     void configure();

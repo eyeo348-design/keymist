@@ -59,7 +59,7 @@ The directory responsibilities and dependency rules are in
 ├── src/
 │   ├── app/                Entry point and application lifecycle
 │   ├── ui/                 Qt 6 Widgets (keymist_ui)
-│   ├── core/               Shared foundations (keymist_core): logging
+│   ├── core/               Shared foundations (keymist_core): logging, errors
 │   ├── media/              Planned: media and FFmpeg integration
 │   ├── project/            Planned: project model and persistence
 │   ├── timeline/           Planned: timeline model and editing
@@ -80,6 +80,7 @@ layouts are created with the first real code.
 - [Architecture overview](docs/architecture/overview.md)
 - [Project structure](docs/architecture/PROJECT_STRUCTURE.md)
 - [Logging system](docs/architecture/LOGGING_SYSTEM.md)
+- [Error handling](docs/architecture/ERROR_HANDLING.md)
 - [Building from source](docs/development/building.md)
 - [Debug and Release configurations](docs/development/BUILD_CONFIGURATIONS.md)
 - [CMake build system](docs/development/CMAKE_SETUP.md)

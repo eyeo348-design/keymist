@@ -321,6 +321,9 @@ None of them requires a visible GUI. The GoogleTest suites link the
 Qt-independent `keymist_core` and `keymist_lifecycle` libraries, so they run
 without Qt. See [Unit testing](UNIT_TESTING.md) for the full infrastructure.
 
+The same presets run automatically on Windows and Linux for every push and pull
+request; see [GitHub Actions CI](GITHUB_ACTIONS.md).
+
 ## 12. How to clean build directories
 
 Remove generated files for one configuration:

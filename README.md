@@ -51,6 +51,10 @@ GoogleTest suite, or [docs/development/building.md](docs/development/building.md
 for prerequisites. The directory responsibilities and dependency rules are in
 [docs/architecture/PROJECT_STRUCTURE.md](docs/architecture/PROJECT_STRUCTURE.md).
 
+Continuous integration runs the same presets on Windows and Linux for every push
+and pull request; see
+[docs/development/GITHUB_ACTIONS.md](docs/development/GITHUB_ACTIONS.md).
+
 ## Repository layout
 
 ```text
@@ -70,6 +74,7 @@ for prerequisites. The directory responsibilities and dependency rules are in
 ├── resources/              Icons, images, fonts, themes, translations, qrc
 ├── tests/                  Toolchain check and GoogleTest module suites
 ├── tools/development/      Development-only tooling
+├── .github/workflows/      GitHub Actions CI (ci.yml)
 └── docs/                   Architecture, development, decisions, user docs
 ```
 

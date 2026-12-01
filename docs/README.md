@@ -9,6 +9,7 @@
 - [Debug and Release configurations](development/BUILD_CONFIGURATIONS.md) — optimization, debug symbols, runtime libraries, sanitizers, and flag inspection.
 - [CMake build system](development/CMAKE_SETUP.md) - presets, build options, extending the build, and troubleshooting.
 - [Unit testing](development/UNIT_TESTING.md) - GoogleTest, CTest discovery, test organization, isolation, and commands.
+- [GitHub Actions CI](development/GITHUB_ACTIONS.md) - workflow triggers, build matrix, Qt and GoogleTest setup, caching, and troubleshooting.
 - [MSVC Windows setup](development/MSVC_WINDOWS_SETUP.md) — Visual Studio components, MSVC and SDK checks, presets, diagnostics, and deployment preparation.
 - [Linux toolchain setup](development/LINUX_TOOLCHAIN_SETUP.md) — GCC and Clang requirements, Linux presets, Qt packages, and distribution commands.
 - [Qt 6 Widgets setup](development/QT6_SETUP.md) — Qt requirements, installation, discovery, and running the application.

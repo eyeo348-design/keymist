@@ -1,0 +1,141 @@
+# Continuous integration for Keymist.
+#
+# Builds and tests the application and the test suite on Windows (MSVC) and
+# Linux (GCC), in Debug and Release, using the project's existing CMake presets.
+# Qt 6 is installed from the official Qt distribution, and GoogleTest is
+# resolved by the existing test dependency module (no second copy is added).
+#
+# The full description, including how to reproduce these commands locally and
+# how to extend the matrix, is in docs/development/GITHUB_ACTIONS.md.
+
+name: CI
+
+on:
+  # Validate every change that lands on the main development branch.
+  push:
+    branches:
+      - main
+  # Validate pull requests before they are merged.
+  pull_request:
+    branches:
+      - main
+  # Allow a run to be started by hand from the Actions tab.
+  workflow_dispatch:
+
+# The workflow only checks out and builds code, so read-only access is enough.
+permissions:
+  contents: read
+
+# Cancel superseded runs for the same branch or pull request. A new push to a
+# branch cancels the run that is still building the previous commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned so CI and local development use the same Qt version. Qt 6.5 is the
+  # project minimum, and 6.8.3 is a tested Qt 6 LTS release.
+  QT_VERSION: "6.8.3"
+
+jobs:
+  # Required build matrix: Windows MSVC and Linux GCC, each in Debug and
+  # Release. Every combination is a required check.
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      # Report every combination's result instead of stopping at the first
+      # failure, so a broken platform does not hide the others.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows MSVC Debug
+            os: windows-2022
+            preset: windows-msvc-debug
+            qt_arch: win64_msvc2022_64
+          - name: Windows MSVC Release
+            os: windows-2022
+            preset: windows-msvc-release
+            qt_arch: win64_msvc2022_64
+          - name: Linux GCC Debug
+            os: ubuntu-24.04
+            preset: linux-gcc-debug
+            qt_arch: linux_gcc_64
+          - name: Linux GCC Release
+            os: ubuntu-24.04
+            preset: linux-gcc-release
+            qt_arch: linux_gcc_64
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: cmake --version
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        # GCC and Ninja come from the package manager so the Linux jobs do not
+        # depend on whatever the runner image happens to ship. Qt's own Linux
+        # dependencies are installed by the Qt step below.
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends g++ ninja-build
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        # Installs an MSVC-compatible Qt on Windows (never a MinGW build) and a
+        # GCC-compatible Qt on Linux, from the official Qt distribution. The
+        # cache avoids re-downloading Qt on later runs.
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: ${{ matrix.qt_arch }}
+          cache: true
+
+      - name: Configure (${{ matrix.preset }})
+        # CMAKE_PREFIX_PATH points CMake at the Qt kit so the project's
+        # find_package(Qt6) discovers it without hardcoded machine paths.
+        run: cmake --preset ${{ matrix.preset }} -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}"
+
+      - name: Build (${{ matrix.preset }})
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test (${{ matrix.preset }})
+        # The test presets build and run the GoogleTest suites plus the C++20
+        # probe. Tests are headless: they do not create a window or need a
+        # display, so no Xvfb or offscreen platform is required.
+        run: ctest --preset ${{ matrix.preset }} --output-on-failure
+
+  # Informational compatibility check. Clang is not a required compiler; this
+  # job is allowed to fail without failing the workflow so that a Clang-only
+  # issue is visible without blocking merges. GCC remains the required Linux
+  # compiler above.
+  linux-clang:
+    name: Linux Clang Debug (informational)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends clang ninja-build
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Configure (linux-clang-debug)
+        run: cmake --preset linux-clang-debug -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}"
+
+      - name: Build (linux-clang-debug)
+        run: cmake --build --preset linux-clang-debug
+
+      - name: Test (linux-clang-debug)
+        run: ctest --preset linux-clang-debug --output-on-failure

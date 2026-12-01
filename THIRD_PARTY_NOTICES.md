@@ -8,6 +8,8 @@ to them.
 - **Applies to:** Keymist 0.1.0 (pre-alpha), source repository.
 - **Last reviewed:** 2026-12-01.
 - **Maintained alongside:** [`docs/development/DEPENDENCY_MANAGEMENT.md`](docs/development/DEPENDENCY_MANAGEMENT.md).
+- **Licensing analysis:** [`docs/development/LICENSE_AUDIT.md`](docs/development/LICENSE_AUDIT.md)
+  and [`docs/development/LICENSING_POLICY.md`](docs/development/LICENSING_POLICY.md).
 
 ## A. Introduction
 
@@ -96,6 +98,23 @@ available.
 | Integration method | `find_package(Threads REQUIRED)`; linked through the imported target `Threads::Threads`. On Windows the target is empty; on Linux it adds `-pthread`. |
 | Distributed with Keymist | No. It is part of the platform runtime, not a Keymist-bundled library. |
 | License text included | Not applicable. |
+
+### B.4 Planned dependencies (not integrated)
+
+The following component is planned for a future module and is **not** currently
+used, linked, downloaded, or distributed by Keymist. It is listed so that the
+plan is visible, and it must not be treated as an integrated dependency.
+
+| Component | Status | Intended role | License (to be verified against the exact version) |
+| --- | --- | --- | --- |
+| FFmpeg | **Not integrated** | Media probing, decoding, and encoding in `src/media` | LGPL v2.1+ by default; GPL v2+ if built with `--enable-gpl` |
+
+The planned integration policy (LGPL-compatible build, no `--enable-gpl`, no
+`--enable-nonfree`, shared libraries, source distribution) is documented in
+[`docs/development/LICENSE_AUDIT.md`](docs/development/LICENSE_AUDIT.md) and
+[`docs/development/LICENSING_POLICY.md`](docs/development/LICENSING_POLICY.md).
+This entry will be replaced with a full inventory entry only after FFmpeg is
+actually integrated and its version and configure line are fixed.
 
 ## C. License texts and notices
 

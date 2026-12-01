@@ -113,6 +113,11 @@ texts, and redistribution obligations is
 License texts are stored in `licenses/third_party/`. This section summarizes the
 status; the notices document is the reference for compliance.
 
+The full licensing analysis and the dependency acceptance rules are in
+[LICENSE_AUDIT.md](LICENSE_AUDIT.md) and [LICENSING_POLICY.md](LICENSING_POLICY.md).
+A dependency is not considered integrated until it satisfies the policy and has a
+notices entry.
+
 | Dependency | License | Verification | Redistribution obligations |
 | --- | --- | --- | --- |
 | Qt 6 (Core, Gui, Widgets) | LGPLv3, or GPLv2/GPLv3, or commercial (dual/triple licensed) | Verified from Qt's official licensing pages | See below; **requires legal review before distribution** |

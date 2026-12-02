@@ -5,6 +5,7 @@
 - [Logging system](architecture/LOGGING_SYSTEM.md) — the core logger: levels, formatting, configuration, rotation, thread safety, and Qt forwarding.
 - [Error handling](architecture/ERROR_HANDLING.md) — error values, codes, categories, `Result`, propagation, exceptions policy, logging integration, and boundaries.
 - [Application lifecycle](architecture/APPLICATION_LIFECYCLE.md) — states, startup order, failure handling, shutdown, resource cleanup, Qt integration, runtime directories, and exit codes.
+- [Application configuration](architecture/APPLICATION_CONFIGURATION.md) — application settings versus project settings, the INI backend, storage locations, defaults, validation, schema versioning, recent projects, and lifecycle integration.
 - [Building Keymist](../BUILDING.md) — consolidated developer guide to configure, build, test, and troubleshoot.
 - [Coding standards](../CODING_STANDARDS.md) — naming, formatting, ownership, error handling, logging, Qt, and testing conventions.
 - [Building from source](development/building.md) — prerequisites and build instructions for Windows and Linux.

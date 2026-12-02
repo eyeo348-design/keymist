@@ -1,0 +1,694 @@
+#include "configuration/ConfigurationService.h"
+
+#include "keymist/core/errors/Error.h"
+#include "keymist/core/errors/ErrorHandler.h"
+#include "keymist/core/logging/Logger.h"
+
+#include <QMetaType>
+#include <QSettings>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
+
+#include <algorithm>
+#include <cstddef>
+#include <exception>
+#include <memory>
+#include <string>
+#include <system_error>
+#include <utility>
+
+namespace keymist::configuration
+{
+
+namespace
+{
+
+constexpr auto kSchemaVersionKey = "meta/schemaVersion";
+constexpr auto kMainWindowGeometryKey = "ui/mainWindowGeometry";
+constexpr auto kRecentProjectsKey = "project/recentProjects";
+constexpr auto kRecentProjectsLimitKey = "project/recentProjectsLimit";
+
+QString toQString(const std::filesystem::path &path)
+{
+#if defined(_WIN32)
+    return QString::fromStdWString(path.wstring());
+#else
+    return QString::fromStdString(path.string());
+#endif
+}
+
+std::filesystem::path fromQString(const QString &value)
+{
+#if defined(_WIN32)
+    return std::filesystem::path(value.toStdWString());
+#else
+    return std::filesystem::path(value.toStdString());
+#endif
+}
+
+std::string toUtf8String(const QString &value)
+{
+    const QByteArray utf8 = value.toUtf8();
+    return std::string(utf8.constData(),
+                       static_cast<std::size_t>(utf8.size()));
+}
+
+std::string statusToString(QSettings::Status status)
+{
+    switch (status)
+    {
+    case QSettings::NoError:
+        return "NoError";
+    case QSettings::AccessError:
+        return "AccessError";
+    case QSettings::FormatError:
+        return "FormatError";
+    }
+
+    return "UnknownStatus";
+}
+
+core::errors::Result<void>
+configurationError(core::errors::ErrorCode code, std::string message,
+                   std::string detail)
+{
+    return core::errors::Result<void>::failure(
+        core::errors::makeError(code, core::errors::ErrorCategory::Configuration,
+                                std::move(message))
+            .withModule("configuration")
+            .withDetail(std::move(detail)));
+}
+
+bool pathsEquivalent(const std::filesystem::path &left,
+                     const std::filesystem::path &right)
+{
+#if defined(_WIN32)
+    // Windows paths are case-insensitive. Comparing the QString forms avoids
+    // locale-dependent narrowing and keeps non-ASCII paths intact.
+    return QString::compare(toQString(left), toQString(right),
+                            Qt::CaseInsensitive) == 0;
+#else
+    return left == right;
+#endif
+}
+
+} // namespace
+
+ConfigurationService::ConfigurationService(std::filesystem::path settingsFile)
+    : settingsFile_(std::move(settingsFile))
+{
+}
+
+ConfigurationService::~ConfigurationService() = default;
+
+core::errors::Result<void> ConfigurationService::load()
+{
+    resetToDefaults();
+
+    if (settingsFile_.empty())
+    {
+        readOnly_ = true;
+        return configurationError(core::errors::ErrorCode::ResourceUnavailable,
+                                  "No application settings file is configured",
+                                  {});
+    }
+
+    const std::filesystem::path directory = settingsFile_.parent_path();
+
+    if (!directory.empty())
+    {
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+
+        if (error)
+        {
+            readOnly_ = true;
+            return configurationError(
+                core::errors::ErrorCode::FileWriteFailed,
+                "Cannot create the application settings directory",
+                directory.string() + ": " + error.message());
+        }
+    }
+
+    try
+    {
+        settings_ = std::make_unique<QSettings>(toQString(settingsFile_),
+                                                QSettings::IniFormat);
+
+        // Force the file to be parsed before status() is inspected. A missing
+        // file is not an error; QSettings simply reports no keys.
+        (void)settings_->allKeys();
+
+        if (settings_->status() != QSettings::NoError)
+        {
+            readOnly_ = true;
+            return configurationError(
+                core::errors::ErrorCode::FileReadFailed,
+                "Cannot read the application settings file",
+                settingsFile_.string() + ": " +
+                    statusToString(settings_->status()));
+        }
+
+        const QVariant versionValue =
+            settings_->value(QString::fromLatin1(kSchemaVersionKey));
+
+        if (!versionValue.isValid())
+        {
+            // First launch, or a file that predates schema versioning. The
+            // defaults are already in place; persist the current version on the
+            // next save.
+            schemaVersion_ = kCurrentSchemaVersion;
+            dirty_ = true;
+        }
+        else
+        {
+            bool parsed = false;
+            const int storedVersion = versionValue.toInt(&parsed);
+
+            if (!parsed || storedVersion < 0)
+            {
+                KEYMIST_LOG_WARN(
+                    "Invalid application settings schema version '{}'; using {}",
+                    toUtf8String(versionValue.toString()),
+                    kCurrentSchemaVersion);
+                schemaVersion_ = kCurrentSchemaVersion;
+                dirty_ = true;
+            }
+            else if (storedVersion > kCurrentSchemaVersion)
+            {
+                // A newer Keymist wrote this file. Read what is understood, but
+                // never write it back and downgrade the schema or unknown keys.
+                schemaVersion_ = storedVersion;
+                readOnly_ = true;
+                KEYMIST_LOG_WARN(
+                    "Application settings schema version {} is newer than the "
+                    "supported version {}; settings are read-only",
+                    storedVersion, kCurrentSchemaVersion);
+            }
+            else
+            {
+                schemaVersion_ = storedVersion;
+
+                if (storedVersion < kCurrentSchemaVersion)
+                {
+                    const auto migrated = migrate(storedVersion);
+
+                    if (!migrated)
+                    {
+                        return migrated;
+                    }
+                }
+            }
+        }
+
+        const QVariant geometryValue =
+            settings_->value(QString::fromLatin1(kMainWindowGeometryKey));
+
+        if (geometryValue.isValid())
+        {
+            if (geometryValue.metaType().id() == QMetaType::QByteArray)
+            {
+                mainWindowGeometry_ = geometryValue.toByteArray();
+            }
+            else
+            {
+                KEYMIST_LOG_WARN(
+                    "Ignoring invalid main window geometry in application "
+                    "settings");
+                dirty_ = true;
+            }
+        }
+
+        const QVariant limitValue =
+            settings_->value(QString::fromLatin1(kRecentProjectsLimitKey));
+
+        if (limitValue.isValid())
+        {
+            bool parsed = false;
+            const int parsedLimit = limitValue.toInt(&parsed);
+
+            if (!parsed)
+            {
+                KEYMIST_LOG_WARN(
+                    "Invalid recent projects limit '{}'; using {}",
+                    toUtf8String(limitValue.toString()),
+                    kDefaultRecentProjectsLimit);
+                recentProjectsLimit_ = kDefaultRecentProjectsLimit;
+                dirty_ = true;
+            }
+            else
+            {
+                int limit = parsedLimit;
+
+                if (limit < kMinRecentProjectsLimit)
+                {
+                    limit = kMinRecentProjectsLimit;
+                    dirty_ = true;
+                }
+                else if (limit > kMaxRecentProjectsLimit)
+                {
+                    limit = kMaxRecentProjectsLimit;
+                    dirty_ = true;
+                }
+
+                if (limit != parsedLimit)
+                {
+                    KEYMIST_LOG_WARN(
+                        "Recent projects limit {} is outside the supported "
+                        "range; using {}",
+                        parsedLimit, limit);
+                }
+
+                recentProjectsLimit_ = limit;
+            }
+        }
+
+        const QVariant recentValue =
+            settings_->value(QString::fromLatin1(kRecentProjectsKey));
+
+        if (recentValue.isValid())
+        {
+            QStringList entries;
+            const int type = recentValue.metaType().id();
+
+            if (type == QMetaType::QStringList)
+            {
+                entries = recentValue.toStringList();
+            }
+            else if (type == QMetaType::QString)
+            {
+                entries.append(recentValue.toString());
+            }
+            else
+            {
+                KEYMIST_LOG_WARN(
+                    "Ignoring invalid recent projects list in application "
+                    "settings");
+                dirty_ = true;
+            }
+
+            for (const QString &entry : entries)
+            {
+                const QString trimmed = entry.trimmed();
+
+                if (trimmed.isEmpty())
+                {
+                    dirty_ = true;
+                    continue;
+                }
+
+                const std::filesystem::path path = fromQString(trimmed);
+
+                if (path.empty() || !path.is_absolute())
+                {
+                    KEYMIST_LOG_WARN(
+                        "Ignoring invalid recent project path '{}'",
+                        toUtf8String(trimmed));
+                    dirty_ = true;
+                    continue;
+                }
+
+                const std::filesystem::path normalized = normalizePath(path);
+
+                if (normalized.empty())
+                {
+                    KEYMIST_LOG_WARN(
+                        "Ignoring invalid recent project path '{}'",
+                        toUtf8String(trimmed));
+                    dirty_ = true;
+                    continue;
+                }
+
+                const bool duplicate =
+                    std::any_of(recentProjects_.begin(), recentProjects_.end(),
+                                [&normalized](const std::filesystem::path &item) {
+                                    return pathsEquivalent(item, normalized);
+                                });
+
+                if (duplicate)
+                {
+                    dirty_ = true;
+                    continue;
+                }
+
+                recentProjects_.push_back(normalized);
+            }
+        }
+
+        if (recentProjects_.size() >
+            static_cast<std::size_t>(recentProjectsLimit_))
+        {
+            truncateRecentProjects();
+        }
+
+        if (settings_->status() != QSettings::NoError)
+        {
+            readOnly_ = true;
+            return configurationError(
+                core::errors::ErrorCode::FileReadFailed,
+                "Cannot read the application settings file",
+                settingsFile_.string() + ": " +
+                    statusToString(settings_->status()));
+        }
+    }
+    catch (...)
+    {
+        readOnly_ = true;
+        return core::errors::Result<void>::failure(
+            core::errors::fromException(std::current_exception())
+                .withModule("configuration"));
+    }
+
+    loaded_ = true;
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> ConfigurationService::save()
+{
+    if (!loaded_)
+    {
+        return configurationError(
+            core::errors::ErrorCode::InternalFailure,
+            "Cannot save application settings before they are loaded", {});
+    }
+
+    if (readOnly_ || !dirty_)
+    {
+        return core::errors::Result<void>::success();
+    }
+
+    if (!settings_)
+    {
+        return configurationError(
+            core::errors::ErrorCode::InternalFailure,
+            "The application settings backend is unavailable", {});
+    }
+
+    const std::filesystem::path directory = settingsFile_.parent_path();
+
+    if (!directory.empty())
+    {
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+
+        if (error)
+        {
+            return configurationError(
+                core::errors::ErrorCode::FileWriteFailed,
+                "Cannot create the application settings directory",
+                directory.string() + ": " + error.message());
+        }
+    }
+
+    try
+    {
+        settings_->setValue(QString::fromLatin1(kSchemaVersionKey),
+                            schemaVersion_);
+        settings_->setValue(QString::fromLatin1(kRecentProjectsLimitKey),
+                            recentProjectsLimit_);
+
+        if (mainWindowGeometry_.isEmpty())
+        {
+            settings_->remove(QString::fromLatin1(kMainWindowGeometryKey));
+        }
+        else
+        {
+            settings_->setValue(QString::fromLatin1(kMainWindowGeometryKey),
+                                mainWindowGeometry_);
+        }
+
+        if (recentProjects_.empty())
+        {
+            settings_->remove(QString::fromLatin1(kRecentProjectsKey));
+        }
+        else
+        {
+            QStringList entries;
+
+            for (const std::filesystem::path &path : recentProjects_)
+            {
+                entries.append(toQString(path));
+            }
+
+            settings_->setValue(QString::fromLatin1(kRecentProjectsKey),
+                                entries);
+        }
+
+        settings_->sync();
+    }
+    catch (...)
+    {
+        return core::errors::Result<void>::failure(
+            core::errors::fromException(std::current_exception())
+                .withModule("configuration"));
+    }
+
+    if (settings_->status() != QSettings::NoError)
+    {
+        return configurationError(
+            core::errors::ErrorCode::FileWriteFailed,
+            "Cannot write the application settings file",
+            settingsFile_.string() + ": " +
+                statusToString(settings_->status()));
+    }
+
+    dirty_ = false;
+    return core::errors::Result<void>::success();
+}
+
+bool ConfigurationService::isLoaded() const noexcept
+{
+    return loaded_;
+}
+
+bool ConfigurationService::isReadOnly() const noexcept
+{
+    return readOnly_;
+}
+
+bool ConfigurationService::hasPendingChanges() const noexcept
+{
+    return dirty_;
+}
+
+int ConfigurationService::schemaVersion() const noexcept
+{
+    return schemaVersion_;
+}
+
+const std::filesystem::path &ConfigurationService::settingsFile() const noexcept
+{
+    return settingsFile_;
+}
+
+const QByteArray &ConfigurationService::mainWindowGeometry() const noexcept
+{
+    return mainWindowGeometry_;
+}
+
+void ConfigurationService::setMainWindowGeometry(const QByteArray &geometry)
+{
+    if (mainWindowGeometry_ == geometry)
+    {
+        return;
+    }
+
+    mainWindowGeometry_ = geometry;
+    dirty_ = true;
+}
+
+const std::vector<std::filesystem::path> &
+ConfigurationService::recentProjects() const noexcept
+{
+    return recentProjects_;
+}
+
+int ConfigurationService::recentProjectsLimit() const noexcept
+{
+    return recentProjectsLimit_;
+}
+
+void ConfigurationService::setRecentProjectsLimit(int limit)
+{
+    int sanitized = limit;
+
+    if (sanitized < kMinRecentProjectsLimit)
+    {
+        sanitized = kMinRecentProjectsLimit;
+    }
+    else if (sanitized > kMaxRecentProjectsLimit)
+    {
+        sanitized = kMaxRecentProjectsLimit;
+    }
+
+    if (sanitized != limit)
+    {
+        KEYMIST_LOG_WARN(
+            "Recent projects limit {} is outside the supported range; using {}",
+            limit, sanitized);
+    }
+
+    if (sanitized == recentProjectsLimit_)
+    {
+        return;
+    }
+
+    recentProjectsLimit_ = sanitized;
+    truncateRecentProjects();
+    dirty_ = true;
+}
+
+bool ConfigurationService::addRecentProject(
+    const std::filesystem::path &path)
+{
+    const std::filesystem::path normalized = normalizePath(path);
+
+    if (normalized.empty())
+    {
+        KEYMIST_LOG_WARN("Ignoring empty or invalid recent project path");
+        return false;
+    }
+
+    if (!recentProjects_.empty() &&
+        pathsEquivalent(recentProjects_.front(), normalized))
+    {
+        return false;
+    }
+
+    recentProjects_.erase(
+        std::remove_if(recentProjects_.begin(), recentProjects_.end(),
+                       [&normalized](const std::filesystem::path &item) {
+                           return pathsEquivalent(item, normalized);
+                       }),
+        recentProjects_.end());
+
+    recentProjects_.insert(recentProjects_.begin(), normalized);
+    truncateRecentProjects();
+    dirty_ = true;
+    return true;
+}
+
+bool ConfigurationService::removeRecentProject(
+    const std::filesystem::path &path)
+{
+    const std::filesystem::path normalized = normalizePath(path);
+
+    if (normalized.empty())
+    {
+        return false;
+    }
+
+    const auto match =
+        std::find_if(recentProjects_.begin(), recentProjects_.end(),
+                     [&normalized](const std::filesystem::path &item) {
+                         return pathsEquivalent(item, normalized);
+                     });
+
+    if (match == recentProjects_.end())
+    {
+        return false;
+    }
+
+    recentProjects_.erase(match);
+    dirty_ = true;
+    return true;
+}
+
+bool ConfigurationService::clearRecentProjects()
+{
+    if (recentProjects_.empty())
+    {
+        return false;
+    }
+
+    recentProjects_.clear();
+    dirty_ = true;
+    return true;
+}
+
+core::errors::Result<void> ConfigurationService::migrate(int fromVersion)
+{
+    KEYMIST_LOG_INFO(
+        "Migrating application settings from schema version {} to {}",
+        fromVersion, kCurrentSchemaVersion);
+
+    for (int version = fromVersion; version < kCurrentSchemaVersion; ++version)
+    {
+        switch (version)
+        {
+        case 0:
+            // Version 0 is the implicit layout used before the schema version
+            // key existed. No stored value needs to change.
+            break;
+        default:
+            readOnly_ = true;
+            return configurationError(
+                core::errors::ErrorCode::InternalFailure,
+                "No migration is defined for application settings schema "
+                "version " +
+                    std::to_string(version),
+                {});
+        }
+    }
+
+    schemaVersion_ = kCurrentSchemaVersion;
+    dirty_ = true;
+    return core::errors::Result<void>::success();
+}
+
+void ConfigurationService::resetToDefaults()
+{
+    settings_.reset();
+    schemaVersion_ = kCurrentSchemaVersion;
+    mainWindowGeometry_.clear();
+    recentProjects_.clear();
+    recentProjectsLimit_ = kDefaultRecentProjectsLimit;
+    loaded_ = false;
+    readOnly_ = false;
+    dirty_ = false;
+}
+
+void ConfigurationService::truncateRecentProjects()
+{
+    const std::size_t limit = static_cast<std::size_t>(recentProjectsLimit_);
+
+    if (recentProjects_.size() <= limit)
+    {
+        return;
+    }
+
+    recentProjects_.resize(limit);
+    dirty_ = true;
+}
+
+std::filesystem::path
+ConfigurationService::normalizePath(const std::filesystem::path &path)
+{
+    if (path.empty())
+    {
+        return {};
+    }
+
+    std::error_code error;
+    const std::filesystem::path absolute = std::filesystem::absolute(path, error);
+
+    if (error)
+    {
+        return {};
+    }
+
+    return absolute.lexically_normal();
+}
+
+std::filesystem::path configurationFilePath(const ApplicationPaths &paths)
+{
+    if (paths.configDirectory.empty())
+    {
+        return {};
+    }
+
+    return paths.configDirectory / "keymist.ini";
+}
+
+} // namespace keymist::configuration

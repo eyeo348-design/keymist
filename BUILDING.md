@@ -141,7 +141,7 @@ Only the directories that exist are listed.
 │   ├── support/            Shared test helpers (TemporaryDirectory, TestHelpers)
 │   ├── cpp20/              Standalone C++20 toolchain probe
 │   ├── core/               GoogleTest suites for core (logging, errors)
-│   └── app/                GoogleTest suite for the application lifecycle
+│   └── app/                GoogleTest suites for the lifecycle and application settings
 ├── resources/              Qt resources (about.txt, resources.qrc; asset dirs reserved)
 ├── licenses/third_party/   Third-party license texts
 ├── tools/development/      Development-only tooling (currently empty)
@@ -331,6 +331,9 @@ becomes its own CTest entry.
   `-DKEYMIST_BUILD_TESTS=OFF` and GoogleTest is never fetched or linked.
 - The core and lifecycle suites are Qt-independent and headless: they do not
   create a window or need a display.
+- The configuration suite links Qt Core for `QSettings` but is also headless; it
+  does not create a `QApplication` or a window. It is built only when
+  `KEYMIST_BUILD_APP=ON`.
 
 Run all tests:
 
@@ -477,4 +480,5 @@ configure time.
 - Linux toolchain: [docs/development/LINUX_TOOLCHAIN_SETUP.md](docs/development/LINUX_TOOLCHAIN_SETUP.md)
 - C++20 setup: [docs/development/CPP20_SETUP.md](docs/development/CPP20_SETUP.md)
 - Architecture: [docs/architecture/overview.md](docs/architecture/overview.md), [docs/architecture/PROJECT_STRUCTURE.md](docs/architecture/PROJECT_STRUCTURE.md)
+- Application settings: [docs/architecture/APPLICATION_CONFIGURATION.md](docs/architecture/APPLICATION_CONFIGURATION.md)
 - Coding conventions: [CODING_STANDARDS.md](CODING_STANDARDS.md)

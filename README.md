@@ -91,6 +91,7 @@ layouts are created with the first real code.
 - [Logging system](docs/architecture/LOGGING_SYSTEM.md)
 - [Error handling](docs/architecture/ERROR_HANDLING.md)
 - [Application lifecycle](docs/architecture/APPLICATION_LIFECYCLE.md)
+- [Application configuration](docs/architecture/APPLICATION_CONFIGURATION.md)
 - [Building from source](docs/development/building.md)
 - [Debug and Release configurations](docs/development/BUILD_CONFIGURATIONS.md)
 - [CMake build system](docs/development/CMAKE_SETUP.md)

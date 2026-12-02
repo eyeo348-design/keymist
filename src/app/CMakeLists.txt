@@ -67,6 +67,30 @@ set_target_properties(keymist_lifecycle PROPERTIES
 )
 
 if(KEYMIST_BUILD_APP)
+    # Application settings use QSettings, so this target is Qt Core based and
+    # exists only when the application is built. It is separate from
+    # keymist_lifecycle so the lifecycle and its tests stay Qt-independent.
+    add_library(keymist_configuration STATIC
+        configuration/ConfigurationService.h
+        configuration/ConfigurationService.cpp
+    )
+
+    target_include_directories(keymist_configuration PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+
+    target_link_libraries(keymist_configuration PUBLIC
+        keymist_core
+        keymist_compile_options
+        Qt6::Core
+    )
+
+    set_target_properties(keymist_configuration PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+    )
+endif()
+
+if(KEYMIST_BUILD_APP)
     # Qt code generation is scoped to the executable and its UI module so the
     # tests remain buildable without Qt.
     set(CMAKE_AUTOMOC ON)
@@ -90,6 +114,7 @@ if(KEYMIST_BUILD_APP)
     )
 
     target_link_libraries(keymist PRIVATE
+        keymist_configuration
         keymist_lifecycle
         keymist_core
         keymist_ui

@@ -51,6 +51,9 @@ Keymist/
 │   │   │   ├── ApplicationPaths.h
 │   │   │   ├── ApplicationPaths.cpp
 │   │   │   └── ApplicationState.h
+│   │   ├── configuration/
+│   │   │   ├── ConfigurationService.h
+│   │   │   └── ConfigurationService.cpp
 │   │   └── logging/
 │   │       ├── QtLogAdapter.h
 │   │       └── QtLogAdapter.cpp
@@ -118,6 +121,8 @@ Keymist/
 │   │       └── logging_test.cpp
 │   └── app/
 │       ├── CMakeLists.txt
+│       ├── configuration/
+│       │   └── configuration_test.cpp
 │       └── lifecycle/
 │           └── lifecycle_test.cpp
 │
@@ -195,21 +200,26 @@ main window, and the event loop. It may link modules together, but it must not
 contain media decoding, timeline editing, effects processing, or other domain
 logic.
 
-`src/app` builds two targets:
+`src/app` builds three targets:
 
 - `keymist_lifecycle` is a Qt-independent static library containing
   `ApplicationState`, `ApplicationLifecycle`, `ApplicationExitCode`, and
   `ApplicationMetadata`. It is built whenever the application or the tests are
   enabled, including with `KEYMIST_BUILD_APP=OFF`, so lifecycle tests run
   without Qt.
+- `keymist_configuration` is a Qt Core static library containing the application
+  configuration service and its `QSettings` INI backend. It is built only when
+  the application is enabled, and it is tested headlessly with Qt Core.
 - `keymist` is the Qt executable. It adds `Application`, `ApplicationPaths`,
   the Qt log adapter, and the main entry point. It links `keymist_lifecycle`,
-  `keymist_ui`, and `keymist_core`.
+  `keymist_configuration`, `keymist_ui`, and `keymist_core`.
 
 The minimal `MainWindow` is a widget, so it lives in `src/ui`, not in
-`src/app/window`. The application module owns lifecycle; the UI module owns
-widgets. The states, startup order, shutdown, and exit codes are documented in
-[Application lifecycle](APPLICATION_LIFECYCLE.md).
+`src/app/window`. The application module owns lifecycle and application
+preferences; the UI module owns widgets. The states, startup order, shutdown,
+and exit codes are documented in [Application lifecycle](APPLICATION_LIFECYCLE.md);
+the settings model, storage, validation, and migrations are documented in
+[Application configuration](APPLICATION_CONFIGURATION.md).
 
 ### `src/ui/`
 
@@ -226,9 +236,10 @@ timeline, audio, or effect algorithms.
 Shared foundations used by other modules. The thread-safe logging system and
 the centralized error-handling system are implemented in the `keymist_core`
 static library under `include/keymist/core/` and `src/`. Future responsibilities
-include common value types, time and duration, settings, and application-wide
-utilities. See [Logging system](LOGGING_SYSTEM.md) and
-[Error handling](ERROR_HANDLING.md).
+include common value types, time and duration, and application-wide utilities.
+See [Logging system](LOGGING_SYSTEM.md) and
+[Error handling](ERROR_HANDLING.md). Application preferences are not a core
+responsibility; they live in `src/app/configuration/` because they use Qt.
 
 Core must remain independent of Qt and the UI. Prefer the C++ standard library.
 If a Qt type is unavoidable, isolate it behind a small interface or adapter
@@ -288,10 +299,11 @@ assets here.
 Tests are separate from production code and are never linked into the
 application. `tests/cpp20/` is the toolchain check, `tests/core/` contains the
 logging and error-handling GoogleTest suites, and `tests/app/` contains the
-Qt-independent application lifecycle tests. `tests/support/` holds the small
-shared helpers (`TemporaryDirectory` and file-reading utilities). GoogleTest is
-a test-only dependency configured in `cmake/TestDependencies.cmake`. Future
-module tests belong in `tests/<module>/`, for example `tests/timeline/`.
+Qt-independent application lifecycle tests and the headless configuration
+tests. `tests/support/` holds the small shared helpers (`TemporaryDirectory` and
+file-reading utilities). GoogleTest is a test-only dependency configured in
+`cmake/TestDependencies.cmake`. Future module tests belong in `tests/<module>/`,
+for example `tests/timeline/`.
 
 Keep test-specific fixtures and assets inside the test directory that uses them.
 Do not make production targets depend on test code or GoogleTest. See
@@ -402,11 +414,13 @@ The current targets are:
 | --- | --- | --- |
 | `keymist_core` | Static library | Qt-independent foundations: logging and error handling. |
 | `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, and cleanup stack. |
+| `keymist_configuration` | Static library | Qt Core application settings service and INI persistence backend. |
 | `keymist_ui` | Static library | Qt Widgets interface, currently the minimal main window. |
 | `keymist` | Executable | Application entry point and composition root. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
 | `keymist_core_tests` | Executable | GoogleTest suites for logging and error handling, discovered as individual CTest entries. |
 | `keymist_app_tests` | Executable | GoogleTest suites for the application lifecycle, discovered as individual CTest entries. |
+| `keymist_configuration_tests` | Executable | Headless GoogleTest suite for application settings, discovered as individual CTest entries. |
 | `keymist_test_support` | Interface | Header-only `TemporaryDirectory` and file helpers shared by test targets. |
 
 ## 7. Where new files should go
@@ -414,6 +428,7 @@ The current targets are:
 | New work | Location |
 | --- | --- |
 | Application startup or shutdown | `src/app/` |
+| Application preference or settings persistence | `src/app/configuration/` |
 | Main window, panel, dialog, widget, or form | `src/ui/include/keymist/ui/`, `src/ui/src/`, `src/ui/forms/` for `.ui` files |
 | Shared type, time abstraction, error, or logger interface | `src/core/include/keymist/core/`, `src/core/src/` |
 | Media metadata, importer, or source abstraction | `src/media/include/keymist/media/`, `src/media/src/` |

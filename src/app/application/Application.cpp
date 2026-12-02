@@ -1,6 +1,7 @@
 #include "application/Application.h"
 
 #include "application/ApplicationExitCode.h"
+#include "configuration/ConfigurationService.h"
 #include "keymist/core/errors/ErrorHandler.h"
 #include "keymist/core/logging/Logger.h"
 #include "keymist/ui/MainWindow.h"
@@ -163,9 +164,21 @@ bool Application::startUp()
     // falls back to stderr. This line records that the integration is ready.
     KEYMIST_LOG_INFO("Error handling is ready");
 
+    const auto configuration = lifecycle_.initialize(
+        "configuration", [this]() { return initializeConfiguration(); },
+        [this]() { shutdownConfiguration(); });
+
+    if (!configuration)
+    {
+        reportStartupFailure(configuration.error());
+        return false;
+    }
+
+    KEYMIST_LOG_INFO("Initialized: configuration");
+
     const auto window = lifecycle_.initialize(
         "main window", [this]() { return initializeMainWindow(); },
-        [this]() { mainWindow_.reset(); });
+        [this]() { shutdownMainWindow(); });
 
     if (!window)
     {
@@ -287,12 +300,123 @@ core::errors::Result<void> Application::initializeLogging()
     return core::errors::Result<void>::success();
 }
 
+core::errors::Result<void> Application::initializeConfiguration()
+{
+    if (paths_.configDirectory.empty())
+    {
+        // Settings are optional. The application can run with defaults when the
+        // platform cannot provide a configuration directory.
+        core::errors::report(
+            core::errors::makeError(
+                core::errors::ErrorCode::ResourceUnavailable,
+                "Cannot determine a configuration directory")
+                .withModule("application"),
+            "application settings will not be persisted");
+
+        return core::errors::Result<void>::success();
+    }
+
+    configuration_ = std::make_unique<configuration::ConfigurationService>(
+        configuration::configurationFilePath(paths_));
+
+    const auto loaded = configuration_->load();
+
+    if (!loaded)
+    {
+        // A damaged or unreadable settings file must not prevent startup. The
+        // service is read-only in this case, so the file is not overwritten.
+        core::errors::report(loaded.error(),
+                             "application settings were not loaded; using "
+                             "defaults");
+    }
+
+    KEYMIST_LOG_INFO("Configuration file: {}", configuration_->settingsFile());
+    KEYMIST_LOG_INFO("Configuration schema version: {}",
+                     configuration_->schemaVersion());
+
+    if (loaded && configuration_->isReadOnly())
+    {
+        KEYMIST_LOG_WARN(
+            "Application settings are read-only; changes will not be saved");
+    }
+
+    return core::errors::Result<void>::success();
+}
+
 core::errors::Result<void> Application::initializeMainWindow()
 {
     // make_unique may throw std::bad_alloc; the lifecycle converts exceptions
     // from startup actions into a structured error.
     mainWindow_ = std::make_unique<ui::MainWindow>();
+    restoreMainWindowGeometry();
     return core::errors::Result<void>::success();
+}
+
+void Application::restoreMainWindowGeometry()
+{
+    if (!configuration_ || !mainWindow_)
+    {
+        return;
+    }
+
+    const QByteArray geometry = configuration_->mainWindowGeometry();
+
+    if (geometry.isEmpty())
+    {
+        return;
+    }
+
+    if (!mainWindow_->restoreGeometry(geometry))
+    {
+        KEYMIST_LOG_WARN(
+            "Saved main window geometry is invalid; using the default size");
+        return;
+    }
+
+    // QWidget::restoreGeometry() also moves a window that would otherwise be
+    // restored entirely outside the available screens, so no additional
+    // screen geometry check is required here.
+}
+
+void Application::shutdownMainWindow()
+{
+    if (!mainWindow_)
+    {
+        return;
+    }
+
+    if (configuration_ && configuration_->isLoaded() &&
+        !configuration_->isReadOnly())
+    {
+        configuration_->setMainWindowGeometry(mainWindow_->saveGeometry());
+    }
+
+    mainWindow_.reset();
+}
+
+void Application::shutdownConfiguration()
+{
+    if (!configuration_)
+    {
+        return;
+    }
+
+    // A service that failed to load has already reported the read failure and
+    // must not report a second, misleading write failure during shutdown.
+    if (configuration_->isLoaded())
+    {
+        // This cleanup runs after the main window cleanup, so the geometry
+        // saved by shutdownMainWindow() is included in the same write.
+        const auto saved = configuration_->save();
+
+        if (!saved)
+        {
+            core::errors::report(saved.error(),
+                                 "while saving application settings");
+        }
+    }
+
+    configuration_.reset();
 }
 
 bool Application::notify(QObject *receiver, QEvent *event)

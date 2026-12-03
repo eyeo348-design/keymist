@@ -17,6 +17,7 @@
 add_subdirectory(core)
 
 if(KEYMIST_BUILD_APP)
+    add_subdirectory(app/configuration)
     add_subdirectory(ui)
 endif()
 

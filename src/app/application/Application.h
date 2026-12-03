@@ -58,6 +58,7 @@ private:
     void shutdownMainWindow();
     void shutdownConfiguration();
     void restoreMainWindowGeometry();
+    void openSettingsDialog();
     void shutdownLogging() noexcept;
 
     void reportStartupFailure(const core::errors::Error &error) noexcept;

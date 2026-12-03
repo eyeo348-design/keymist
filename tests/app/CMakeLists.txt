@@ -22,6 +22,7 @@ gtest_discover_tests(keymist_app_tests
 if(TARGET keymist_configuration)
     add_executable(keymist_configuration_tests
         configuration/configuration_test.cpp
+        configuration/settings_draft_test.cpp
     )
 
     target_link_libraries(keymist_configuration_tests PRIVATE

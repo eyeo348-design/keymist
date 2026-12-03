@@ -6,6 +6,7 @@
 - [Error handling](architecture/ERROR_HANDLING.md) — error values, codes, categories, `Result`, propagation, exceptions policy, logging integration, and boundaries.
 - [Application lifecycle](architecture/APPLICATION_LIFECYCLE.md) — states, startup order, failure handling, shutdown, resource cleanup, Qt integration, runtime directories, and exit codes.
 - [Application configuration](architecture/APPLICATION_CONFIGURATION.md) — application settings versus project settings, the INI backend, storage locations, defaults, validation, schema versioning, recent projects, and lifecycle integration.
+- [Application settings UI](architecture/APPLICATION_SETTINGS_UI.md) — the settings dialog, exposed categories, draft model, Apply/Cancel/OK semantics, read-only behavior, and manual verification.
 - [Building Keymist](../BUILDING.md) — consolidated developer guide to configure, build, test, and troubleshoot.
 - [Coding standards](../CODING_STANDARDS.md) — naming, formatting, ownership, error handling, logging, Qt, and testing conventions.
 - [Building from source](development/building.md) — prerequisites and build instructions for Windows and Linux.
@@ -25,5 +26,6 @@
 
 Documentation describes the intended design as well as what exists today. At
 version 0.1.0 the repository foundation, the `keymist_core` logging and
-error-handling systems, the application lifecycle, and a minimal application
-entry point are implemented.
+error-handling systems, the application lifecycle, the application configuration
+service, and a minimal Qt Widgets application with an application settings
+dialog are implemented.

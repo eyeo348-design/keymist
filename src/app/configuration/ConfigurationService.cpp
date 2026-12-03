@@ -26,6 +26,7 @@ namespace
 
 constexpr auto kSchemaVersionKey = "meta/schemaVersion";
 constexpr auto kMainWindowGeometryKey = "ui/mainWindowGeometry";
+constexpr auto kRestoreWindowGeometryKey = "ui/restoreWindowGeometry";
 constexpr auto kRecentProjectsKey = "project/recentProjects";
 constexpr auto kRecentProjectsLimitKey = "project/recentProjectsLimit";
 
@@ -91,6 +92,53 @@ bool pathsEquivalent(const std::filesystem::path &left,
 #else
     return left == right;
 #endif
+}
+
+bool parseBoolValue(const QVariant &value, bool fallback, bool &parsed)
+{
+    const int type = value.metaType().id();
+
+    if (type == QMetaType::Bool)
+    {
+        parsed = true;
+        return value.toBool();
+    }
+
+    if (type == QMetaType::Int || type == QMetaType::UInt ||
+        type == QMetaType::LongLong || type == QMetaType::ULongLong)
+    {
+        bool numberParsed = false;
+        const qlonglong number = value.toLongLong(&numberParsed);
+
+        if (numberParsed && (number == 0 || number == 1))
+        {
+            parsed = true;
+            return number != 0;
+        }
+
+        parsed = false;
+        return fallback;
+    }
+
+    if (type == QMetaType::QString)
+    {
+        const QString text = value.toString().trimmed().toLower();
+
+        if (text == QStringLiteral("true") || text == QStringLiteral("1"))
+        {
+            parsed = true;
+            return true;
+        }
+
+        if (text == QStringLiteral("false") || text == QStringLiteral("0"))
+        {
+            parsed = true;
+            return false;
+        }
+    }
+
+    parsed = false;
+    return fallback;
 }
 
 } // namespace
@@ -217,6 +265,30 @@ core::errors::Result<void> ConfigurationService::load()
                     "Ignoring invalid main window geometry in application "
                     "settings");
                 dirty_ = true;
+            }
+        }
+
+        const QVariant restoreValue =
+            settings_->value(QString::fromLatin1(kRestoreWindowGeometryKey));
+
+        if (restoreValue.isValid())
+        {
+            bool parsed = false;
+            const bool restore = parseBoolValue(
+                restoreValue, kDefaultRestoreWindowGeometry, parsed);
+
+            if (!parsed)
+            {
+                KEYMIST_LOG_WARN(
+                    "Invalid restore-window-geometry value '{}'; using {}",
+                    toUtf8String(restoreValue.toString()),
+                    kDefaultRestoreWindowGeometry);
+                restoreWindowGeometry_ = kDefaultRestoreWindowGeometry;
+                dirty_ = true;
+            }
+            else
+            {
+                restoreWindowGeometry_ = restore;
             }
         }
 
@@ -407,6 +479,8 @@ core::errors::Result<void> ConfigurationService::save()
                             schemaVersion_);
         settings_->setValue(QString::fromLatin1(kRecentProjectsLimitKey),
                             recentProjectsLimit_);
+        settings_->setValue(QString::fromLatin1(kRestoreWindowGeometryKey),
+                            restoreWindowGeometry_);
 
         if (mainWindowGeometry_.isEmpty())
         {
@@ -498,6 +572,11 @@ void ConfigurationService::setMainWindowGeometry(const QByteArray &geometry)
     dirty_ = true;
 }
 
+bool ConfigurationService::restoreWindowGeometry() const noexcept
+{
+    return restoreWindowGeometry_;
+}
+
 const std::vector<std::filesystem::path> &
 ConfigurationService::recentProjects() const noexcept
 {
@@ -537,6 +616,97 @@ void ConfigurationService::setRecentProjectsLimit(int limit)
     recentProjectsLimit_ = sanitized;
     truncateRecentProjects();
     dirty_ = true;
+}
+
+core::errors::Result<void>
+ConfigurationService::applySettings(const ApplicationSettingsValues &values,
+                                    bool clearRecentProjects)
+{
+    if (!loaded_)
+    {
+        return configurationError(
+            core::errors::ErrorCode::InternalFailure,
+            "Cannot apply application settings before they are loaded", {});
+    }
+
+    if (readOnly_)
+    {
+        return configurationError(
+            core::errors::ErrorCode::FileAccessDenied,
+            "Application settings are read-only", settingsFile_.string());
+    }
+
+    if (values.recentProjectsLimit < kMinRecentProjectsLimit ||
+        values.recentProjectsLimit > kMaxRecentProjectsLimit)
+    {
+        return configurationError(
+            core::errors::ErrorCode::InvalidArgument,
+            "Recent projects limit is outside the supported range",
+            std::to_string(values.recentProjectsLimit) + " is not in [" +
+                std::to_string(kMinRecentProjectsLimit) + ", " +
+                std::to_string(kMaxRecentProjectsLimit) + "]");
+    }
+
+    const bool restoreChanged =
+        values.restoreWindowGeometry != restoreWindowGeometry_;
+    const bool limitChanged =
+        values.recentProjectsLimit != recentProjectsLimit_;
+    const bool clearChanged = clearRecentProjects && !recentProjects_.empty();
+
+    if (!restoreChanged && !limitChanged && !clearChanged)
+    {
+        return core::errors::Result<void>::success();
+    }
+
+    const bool previousRestore = restoreWindowGeometry_;
+    const int previousLimit = recentProjectsLimit_;
+    const auto previousProjects = recentProjects_;
+    const bool previousDirty = dirty_;
+
+    restoreWindowGeometry_ = values.restoreWindowGeometry;
+    recentProjectsLimit_ = values.recentProjectsLimit;
+
+    if (limitChanged)
+    {
+        truncateRecentProjects();
+    }
+
+    if (clearChanged)
+    {
+        recentProjects_.clear();
+    }
+
+    dirty_ = true;
+
+    const auto saved = save();
+
+    if (!saved)
+    {
+        // The disk state is authoritative. Restore the in-memory snapshot so a
+        // failed apply behaves like a cancelled one.
+        restoreWindowGeometry_ = previousRestore;
+        recentProjectsLimit_ = previousLimit;
+        recentProjects_ = previousProjects;
+        dirty_ = previousDirty;
+
+        // QSettings may cache values that were set before the failed sync.
+        // Recreate the backend from disk so a later save cannot persist an
+        // apply that already reported failure.
+        try
+        {
+            settings_ = std::make_unique<QSettings>(toQString(settingsFile_),
+                                                    QSettings::IniFormat);
+            (void)settings_->allKeys();
+        }
+        catch (...)
+        {
+            settings_.reset();
+        }
+
+        return saved;
+    }
+
+    return core::errors::Result<void>::success();
 }
 
 bool ConfigurationService::addRecentProject(
@@ -644,6 +814,7 @@ void ConfigurationService::resetToDefaults()
     mainWindowGeometry_.clear();
     recentProjects_.clear();
     recentProjectsLimit_ = kDefaultRecentProjectsLimit;
+    restoreWindowGeometry_ = kDefaultRestoreWindowGeometry;
     loaded_ = false;
     readOnly_ = false;
     dirty_ = false;

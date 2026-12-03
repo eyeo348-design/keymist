@@ -3,9 +3,10 @@
 Keymist is a C++20 desktop application built with Qt 6 Widgets and CMake. This
 document describes the intended module boundaries for version 0.1.x and
 beyond. Today the repository contains the application shell and lifecycle, the
-minimal Qt window, the application configuration service, the `keymist_core`
-logging and error-handling foundations, and the toolchain check; the design will
-be refined through architecture decision records as modules are implemented.
+Qt Widgets main window and application settings dialog, the application
+configuration service, the `keymist_core` logging and error-handling
+foundations, and the toolchain check; the design will be refined through
+architecture decision records as modules are implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -25,21 +26,22 @@ The physical directory layout, header conventions, and dependency rules are in
 
 | Directory | Responsibility |
 | --- | --- |
-| `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). Application preferences and their INI backend are described in [Application configuration](APPLICATION_CONFIGURATION.md). |
+| `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). Application preferences, their INI backend, and the non-visual settings draft are described in [Application configuration](APPLICATION_CONFIGURATION.md). |
 | `src/core` | Shared foundations. The thread-safe logging system and centralized error handling are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md) and [Error handling](ERROR_HANDLING.md). |
 | `src/media` | Media probing, decoding, encoding, and FFmpeg integration. |
 | `src/project` | Project model and persistence. |
 | `src/timeline` | Timeline data model, tracks, clips, and editing operations. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
 | `src/audio` | Audio mixing, sample conversion, and monitoring. |
-| `src/ui` | Qt Widgets interface and view models; currently the `keymist_ui` main window. |
+| `src/ui` | Qt Widgets interface and view models; currently the `keymist_ui` main window and application settings dialog. See [Application settings UI](APPLICATION_SETTINGS_UI.md). |
 
 ## Intended dependency direction
 
 ```text
-app      -> ui, project, media, timeline, audio, effects, core
-ui       -> core (and later model modules through public headers)
-project  -> core
+app           -> ui, configuration, project, media, timeline, audio, effects, core
+ui            -> configuration, core (and later model modules through public headers)
+configuration -> core
+project       -> core
 media    -> core
 timeline -> core
 audio    -> core
@@ -52,7 +54,8 @@ core     -> C++ standard library only
 - `media` owns all FFmpeg usage so the rest of the codebase is shielded from
   its C API and version differences.
 - `timeline`, `effects`, and `audio` operate on data models, not widgets.
-- `ui` may depend on the model modules; model modules never depend on `ui`.
+- `ui` may depend on `configuration` and the model modules; model modules and
+  `configuration` never depend on `ui`.
 - `app` links the modules together and contains no domain logic. No module
   depends on `app`.
 - The application layer owns lifecycle orchestration. `keymist_lifecycle` is

@@ -1,8 +1,12 @@
 #include "keymist/ui/MainWindow.h"
 
+#include <QAction>
 #include <QCoreApplication>
 #include <QFile>
+#include <QKeySequence>
 #include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
 #include <QString>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -32,6 +36,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     setWindowTitle(QCoreApplication::applicationName());
 
+    auto *fileMenu = menuBar()->addMenu(tr("&File"));
+
+    settingsAction_ = fileMenu->addAction(tr("&Settings..."));
+    settingsAction_->setShortcut(QKeySequence::Preferences);
+    connect(settingsAction_, &QAction::triggered, this,
+            &MainWindow::settingsRequested);
+
+    fileMenu->addSeparator();
+
+    auto *exitAction = fileMenu->addAction(tr("E&xit"));
+    exitAction->setShortcut(QKeySequence::Quit);
+    connect(exitAction, &QAction::triggered, this, &QWidget::close);
+
     // Ownership follows Qt conventions: the central widget is parented to the
     // window, and the layout and label are parented to the central widget.
     auto *central = new QWidget(this);
@@ -49,6 +66,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     // An initial size in device-independent pixels. Qt 6 applies the platform
     // scale factor automatically; no fixed size is enforced.
     resize(1280, 800);
+}
+
+void MainWindow::setSettingsAvailable(bool available)
+{
+    if (settingsAction_ != nullptr)
+    {
+        settingsAction_->setEnabled(available);
+    }
 }
 
 } // namespace keymist::ui

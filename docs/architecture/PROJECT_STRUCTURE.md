@@ -52,8 +52,11 @@ Keymist/
 │   │   │   ├── ApplicationPaths.cpp
 │   │   │   └── ApplicationState.h
 │   │   ├── configuration/
+│   │   │   ├── CMakeLists.txt
 │   │   │   ├── ConfigurationService.h
-│   │   │   └── ConfigurationService.cpp
+│   │   │   ├── ConfigurationService.cpp
+│   │   │   ├── SettingsDraft.h
+│   │   │   └── SettingsDraft.cpp
 │   │   └── logging/
 │   │       ├── QtLogAdapter.h
 │   │       └── QtLogAdapter.cpp
@@ -62,9 +65,11 @@ Keymist/
 │   │   ├── include/
 │   │   │   └── keymist/
 │   │   │       └── ui/
-│   │   │           └── MainWindow.h
+│   │   │           ├── MainWindow.h
+│   │   │           └── SettingsDialog.h
 │   │   └── src/
-│   │       └── MainWindow.cpp
+│   │       ├── MainWindow.cpp
+│   │       └── SettingsDialog.cpp
 │   ├── core/
 │   │   ├── CMakeLists.txt
 │   │   ├── include/
@@ -122,7 +127,8 @@ Keymist/
 │   └── app/
 │       ├── CMakeLists.txt
 │       ├── configuration/
-│       │   └── configuration_test.cpp
+│       │   ├── configuration_test.cpp
+│       │   └── settings_draft_test.cpp
 │       └── lifecycle/
 │           └── lifecycle_test.cpp
 │
@@ -130,7 +136,9 @@ Keymist/
 │   ├── README.md
 │   ├── architecture/
 │   │   ├── overview.md
+│   │   ├── APPLICATION_CONFIGURATION.md
 │   │   ├── APPLICATION_LIFECYCLE.md
+│   │   ├── APPLICATION_SETTINGS_UI.md
 │   │   ├── ERROR_HANDLING.md
 │   │   ├── LOGGING_SYSTEM.md
 │   │   └── PROJECT_STRUCTURE.md
@@ -208,28 +216,33 @@ logic.
   enabled, including with `KEYMIST_BUILD_APP=OFF`, so lifecycle tests run
   without Qt.
 - `keymist_configuration` is a Qt Core static library containing the application
-  configuration service and its `QSettings` INI backend. It is built only when
-  the application is enabled, and it is tested headlessly with Qt Core.
+  configuration service, its `QSettings` INI backend, and the non-visual
+  `SettingsDraft` model. It is built only when the application is enabled, and it
+  is tested headlessly with Qt Core.
 - `keymist` is the Qt executable. It adds `Application`, `ApplicationPaths`,
   the Qt log adapter, and the main entry point. It links `keymist_lifecycle`,
   `keymist_configuration`, `keymist_ui`, and `keymist_core`.
 
-The minimal `MainWindow` is a widget, so it lives in `src/ui`, not in
-`src/app/window`. The application module owns lifecycle and application
-preferences; the UI module owns widgets. The states, startup order, shutdown,
-and exit codes are documented in [Application lifecycle](APPLICATION_LIFECYCLE.md);
-the settings model, storage, validation, and migrations are documented in
-[Application configuration](APPLICATION_CONFIGURATION.md).
+The `MainWindow` and `SettingsDialog` are widgets, so they live in `src/ui`, not
+in `src/app/window`. The application module owns lifecycle, configuration, and
+the decision to open the dialog; the UI module owns widgets. The states, startup
+order, shutdown, and exit codes are documented in
+[Application lifecycle](APPLICATION_LIFECYCLE.md); the settings model, storage,
+validation, and migrations are documented in
+[Application configuration](APPLICATION_CONFIGURATION.md); the dialog and its
+action semantics are documented in
+[Application settings UI](APPLICATION_SETTINGS_UI.md).
 
 ### `src/ui/`
 
-The Qt Widgets layer. It currently contains the minimal `MainWindow` in the
-`keymist_ui` static library. Future panels, dialogs, widgets, forms, and
+The Qt Widgets layer. It currently contains `MainWindow` and `SettingsDialog` in
+the `keymist_ui` static library. Future panels, dialogs, widgets, forms, and
 UI-specific controllers belong here.
 
-Keep UI code separate from application lifecycle and domain logic. A widget may
-display or edit model data, but it must not become the owner of media, project,
-timeline, audio, or effect algorithms.
+`SettingsDialog` edits a `SettingsDraft` and never includes `QSettings`. Keep UI
+code separate from application lifecycle, persistence, and domain logic. A widget
+may display or edit model data, but it must not become the owner of media,
+project, timeline, audio, or effect algorithms.
 
 ### `src/core/`
 
@@ -356,9 +369,10 @@ standard CMake, compiler, or Git command already solves the problem.
 The intended dependency direction is:
 
 ```text
-app      -> ui, project, media, timeline, audio, effects, core
-ui       -> core (and later model modules through public headers)
-project  -> core
+app           -> ui, configuration, project, media, timeline, audio, effects, core
+ui            -> configuration, core (and later model modules through public headers)
+configuration -> core
+project       -> core
 media    -> core
 timeline -> core
 audio    -> core
@@ -372,8 +386,9 @@ stable rules are:
 - `core` depends on no other Keymist module and does not depend on Qt or the UI.
 - `app` is the composition root and may depend on every module. No module may
   depend on `app`.
-- `ui` may depend on `core` and, later, on model modules through their public
-  headers. Model modules must never depend on `ui`.
+- `ui` may depend on `configuration`, `core`, and, later, on model modules
+  through their public headers. Model modules and `configuration` must never
+  depend on `ui`.
 - `media`, `project`, `timeline`, `audio`, and `effects` depend on `core` where
   necessary. Cross-model dependencies are added only when they are justified,
   documented, and acyclic.
@@ -414,8 +429,8 @@ The current targets are:
 | --- | --- | --- |
 | `keymist_core` | Static library | Qt-independent foundations: logging and error handling. |
 | `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, and cleanup stack. |
-| `keymist_configuration` | Static library | Qt Core application settings service and INI persistence backend. |
-| `keymist_ui` | Static library | Qt Widgets interface, currently the minimal main window. |
+| `keymist_configuration` | Static library | Qt Core application settings service, INI persistence backend, and non-visual settings draft model. |
+| `keymist_ui` | Static library | Qt Widgets interface: main window and application settings dialog. |
 | `keymist` | Executable | Application entry point and composition root. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
 | `keymist_core_tests` | Executable | GoogleTest suites for logging and error handling, discovered as individual CTest entries. |
@@ -429,6 +444,7 @@ The current targets are:
 | --- | --- |
 | Application startup or shutdown | `src/app/` |
 | Application preference or settings persistence | `src/app/configuration/` |
+| Settings dialog or settings-specific widget | `src/ui/include/keymist/ui/`, `src/ui/src/` |
 | Main window, panel, dialog, widget, or form | `src/ui/include/keymist/ui/`, `src/ui/src/`, `src/ui/forms/` for `.ui` files |
 | Shared type, time abstraction, error, or logger interface | `src/core/include/keymist/core/`, `src/core/src/` |
 | Media metadata, importer, or source abstraction | `src/media/include/keymist/media/`, `src/media/src/` |

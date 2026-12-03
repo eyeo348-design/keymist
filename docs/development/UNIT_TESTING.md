@@ -21,6 +21,7 @@ tests:
 | --- | --- | --- | --- |
 | `keymist_core_tests` | Logging and error-handling suites | `keymist_core`, `GTest::gtest_main` | No |
 | `keymist_app_tests` | Application lifecycle suites | `keymist_lifecycle`, `GTest::gtest_main` | No |
+| `keymist_configuration_tests` | Application settings and draft-model suites | `keymist_configuration`, `keymist_lifecycle`, `GTest::gtest_main` | Core only |
 | `keymist_cpp20_check` | C++20 toolchain probe | `keymist_compile_options` | No |
 
 `keymist_cpp20_check` is a standalone environment check rather than a unit test.
@@ -31,7 +32,8 @@ as a single test named `cpp20_check`.
 GoogleTest is a **test-only** dependency. It is resolved from
 `tests/CMakeLists.txt`, so configuring with `KEYMIST_BUILD_TESTS=OFF` never looks
 for or downloads it. Production targets (`keymist_core`, `keymist_lifecycle`,
-`keymist_ui`, `keymist`) have no dependency on GoogleTest.
+`keymist_configuration`, `keymist_ui`, `keymist`) have no dependency on
+GoogleTest.
 
 `gtest_discover_tests()` runs each test executable after it is built and
 registers every `TEST` and `TEST_F` as an individual CTest test. This gives
@@ -179,6 +181,9 @@ tests/
 │       └── error_test.cpp
 └── app/
     ├── CMakeLists.txt
+    ├── configuration/
+    │   ├── configuration_test.cpp
+    │   └── settings_draft_test.cpp
     └── lifecycle/
         └── lifecycle_test.cpp
 ```
@@ -269,8 +274,10 @@ Test executables are written to:
 
 - `build/windows-msvc-debug/bin/Debug/keymist_core_tests.exe`
 - `build/windows-msvc-debug/bin/Debug/keymist_app_tests.exe`
+- `build/windows-msvc-debug/bin/Debug/keymist_configuration_tests.exe`
 - `build/linux-gcc-debug/bin/keymist_core_tests`
 - `build/linux-gcc-debug/bin/keymist_app_tests`
+- `build/linux-gcc-debug/bin/keymist_configuration_tests`
 
 ## 8. How to run all tests
 
@@ -314,6 +321,8 @@ names. Use the suite prefix to run one area:
 ctest --preset windows-msvc-debug -R LoggingTests
 ctest --preset windows-msvc-debug -R ResultTests
 ctest --preset windows-msvc-debug -R LifecycleTests
+ctest --preset windows-msvc-debug -R ConfigurationServiceTests
+ctest --preset windows-msvc-debug -R SettingsDraftTests
 ```
 
 A single discovered test:

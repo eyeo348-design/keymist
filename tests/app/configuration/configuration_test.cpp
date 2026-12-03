@@ -27,6 +27,7 @@ using keymist::configuration::ConfigurationService;
 using keymist::configuration::configurationFilePath;
 using keymist::configuration::kCurrentSchemaVersion;
 using keymist::configuration::kDefaultRecentProjectsLimit;
+using keymist::configuration::kDefaultRestoreWindowGeometry;
 using keymist::configuration::kMaxRecentProjectsLimit;
 using keymist::configuration::kMinRecentProjectsLimit;
 using keymist::core::errors::Result;
@@ -101,6 +102,7 @@ TEST_F(ConfigurationServiceTests, UsesDefaultsWhenFileDoesNotExist)
     EXPECT_FALSE(service.isReadOnly());
     EXPECT_EQ(service.schemaVersion(), kCurrentSchemaVersion);
     EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
+    EXPECT_EQ(service.restoreWindowGeometry(), kDefaultRestoreWindowGeometry);
     EXPECT_TRUE(service.recentProjects().empty());
     EXPECT_TRUE(service.mainWindowGeometry().isEmpty());
 
@@ -119,7 +121,8 @@ TEST_F(ConfigurationServiceTests, PersistsSettingsAcrossReconstruction)
         ConfigurationService service(settingsPath());
 
         ASSERT_TRUE(service.load());
-        service.setRecentProjectsLimit(5);
+        ASSERT_TRUE(service.applySettings(
+            {false, 5}, false));
         service.setMainWindowGeometry(geometry);
         ASSERT_TRUE(service.addRecentProject(first));
         ASSERT_TRUE(service.addRecentProject(second));
@@ -134,6 +137,7 @@ TEST_F(ConfigurationServiceTests, PersistsSettingsAcrossReconstruction)
 
     EXPECT_EQ(restored.schemaVersion(), kCurrentSchemaVersion);
     EXPECT_EQ(restored.recentProjectsLimit(), 5);
+    EXPECT_FALSE(restored.restoreWindowGeometry());
     EXPECT_EQ(restored.mainWindowGeometry().toStdString(),
               geometry.toStdString());
     ASSERT_EQ(restored.recentProjects().size(), std::size_t{2});
@@ -150,6 +154,7 @@ TEST_F(ConfigurationServiceTests, UsesDefaultsForMissingIndividualKeys)
     ASSERT_TRUE(service.load());
 
     EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
+    EXPECT_EQ(service.restoreWindowGeometry(), kDefaultRestoreWindowGeometry);
     EXPECT_TRUE(service.recentProjects().empty());
     EXPECT_TRUE(service.mainWindowGeometry().isEmpty());
     EXPECT_FALSE(service.hasPendingChanges());
@@ -164,6 +169,7 @@ TEST_F(ConfigurationServiceTests, ReadsValidSettingsFromIniFile)
                    {QStringLiteral("project/recentProjectsLimit"), 7},
                    {QStringLiteral("project/recentProjects"),
                     QStringList{toQString(project)}},
+                   {QStringLiteral("ui/restoreWindowGeometry"), false},
                    {QStringLiteral("ui/mainWindowGeometry"),
                     QByteArray("geometry")}});
 
@@ -172,6 +178,7 @@ TEST_F(ConfigurationServiceTests, ReadsValidSettingsFromIniFile)
 
     EXPECT_EQ(service.schemaVersion(), kCurrentSchemaVersion);
     EXPECT_EQ(service.recentProjectsLimit(), 7);
+    EXPECT_FALSE(service.restoreWindowGeometry());
     ASSERT_EQ(service.recentProjects().size(), std::size_t{1});
     EXPECT_EQ(service.recentProjects().front().string(), project.string());
     EXPECT_EQ(service.mainWindowGeometry().toStdString(),
@@ -186,6 +193,7 @@ TEST_F(ConfigurationServiceTests, FallsBackToDefaultsForInvalidValues)
         {{QStringLiteral("meta/schemaVersion"), QStringLiteral("not-a-number")},
          {QStringLiteral("project/recentProjectsLimit"), QStringLiteral("many")},
          {QStringLiteral("project/recentProjects"), 42},
+         {QStringLiteral("ui/restoreWindowGeometry"), QStringLiteral("maybe")},
          {QStringLiteral("ui/mainWindowGeometry"),
           QStringLiteral("not-bytes")}});
 
@@ -194,6 +202,7 @@ TEST_F(ConfigurationServiceTests, FallsBackToDefaultsForInvalidValues)
 
     EXPECT_EQ(service.schemaVersion(), kCurrentSchemaVersion);
     EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
+    EXPECT_EQ(service.restoreWindowGeometry(), kDefaultRestoreWindowGeometry);
     EXPECT_TRUE(service.recentProjects().empty());
     EXPECT_TRUE(service.mainWindowGeometry().isEmpty());
     EXPECT_TRUE(service.hasPendingChanges());
@@ -225,6 +234,94 @@ TEST_F(ConfigurationServiceTests, ClampsOutOfRangeLimitReadFromFile)
 
     EXPECT_EQ(service.recentProjectsLimit(), kMaxRecentProjectsLimit);
     EXPECT_TRUE(service.hasPendingChanges());
+}
+
+TEST_F(ConfigurationServiceTests, AppliesAndPersistsEditableSettings)
+{
+    const std::filesystem::path project = directory_.path() / "project.kmp";
+
+    ConfigurationService service(settingsPath());
+    ASSERT_TRUE(service.load());
+    ASSERT_TRUE(service.addRecentProject(project));
+    ASSERT_TRUE(service.save());
+
+    const auto applied = service.applySettings({false, 3}, true);
+
+    ASSERT_TRUE(applied);
+    EXPECT_FALSE(service.restoreWindowGeometry());
+    EXPECT_EQ(service.recentProjectsLimit(), 3);
+    EXPECT_TRUE(service.recentProjects().empty());
+    EXPECT_FALSE(service.hasPendingChanges());
+
+    ConfigurationService restored(settingsPath());
+    ASSERT_TRUE(restored.load());
+
+    EXPECT_FALSE(restored.restoreWindowGeometry());
+    EXPECT_EQ(restored.recentProjectsLimit(), 3);
+    EXPECT_TRUE(restored.recentProjects().empty());
+}
+
+TEST_F(ConfigurationServiceTests, RejectsOutOfRangeAppliedLimit)
+{
+    ConfigurationService service(settingsPath());
+    ASSERT_TRUE(service.load());
+
+    const auto tooSmall = service.applySettings({true, 0}, false);
+    ASSERT_FALSE(tooSmall);
+    EXPECT_EQ(tooSmall.error().code(),
+              keymist::core::errors::ErrorCode::InvalidArgument);
+
+    const auto tooLarge =
+        service.applySettings({true, kMaxRecentProjectsLimit + 1}, false);
+    ASSERT_FALSE(tooLarge);
+
+    EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
+    EXPECT_TRUE(service.restoreWindowGeometry());
+}
+
+TEST_F(ConfigurationServiceTests, RejectsApplyWhenSettingsAreReadOnly)
+{
+    writeSettings(settingsPath(),
+                  {{QStringLiteral("meta/schemaVersion"),
+                    kCurrentSchemaVersion + 1}});
+
+    ConfigurationService service(settingsPath());
+    ASSERT_TRUE(service.load());
+    ASSERT_TRUE(service.isReadOnly());
+
+    const auto applied = service.applySettings({false, 5}, false);
+
+    ASSERT_FALSE(applied);
+    EXPECT_EQ(applied.error().code(),
+              keymist::core::errors::ErrorCode::FileAccessDenied);
+    EXPECT_TRUE(service.restoreWindowGeometry());
+    EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
+}
+
+TEST_F(ConfigurationServiceTests, RollsBackApplyWhenSettingsCannotBeWritten)
+{
+    const std::filesystem::path configDirectory = directory_.path() / "config";
+
+    ConfigurationService service(configDirectory / "keymist.ini");
+    ASSERT_TRUE(service.load());
+    ASSERT_TRUE(std::filesystem::is_directory(configDirectory));
+
+    // Replace the directory with a regular file. The next save cannot create
+    // the directory and must fail before touching the settings backend.
+    ASSERT_TRUE(std::filesystem::remove(configDirectory));
+    {
+        std::ofstream blocker(configDirectory);
+        ASSERT_TRUE(blocker.is_open());
+        blocker << "not a directory";
+    }
+
+    const auto applied = service.applySettings({false, 4}, false);
+
+    ASSERT_FALSE(applied);
+    EXPECT_EQ(applied.error().code(),
+              keymist::core::errors::ErrorCode::FileWriteFailed);
+    EXPECT_TRUE(service.restoreWindowGeometry());
+    EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
 }
 
 TEST_F(ConfigurationServiceTests, RecentProjectsAreDeduplicatedAndMovedToFront)
@@ -422,9 +519,10 @@ TEST_F(ConfigurationServiceTests, StoresOnlyApplicationSettingsKeys)
 
     EXPECT_TRUE(keys.contains(QStringLiteral("meta/schemaVersion")));
     EXPECT_TRUE(keys.contains(QStringLiteral("ui/mainWindowGeometry")));
+    EXPECT_TRUE(keys.contains(QStringLiteral("ui/restoreWindowGeometry")));
     EXPECT_TRUE(keys.contains(QStringLiteral("project/recentProjects")));
     EXPECT_TRUE(keys.contains(QStringLiteral("project/recentProjectsLimit")));
-    EXPECT_EQ(keys.size(), 4);
+    EXPECT_EQ(keys.size(), 5);
 }
 
 TEST_F(ConfigurationServiceTests, RejectsEmptySettingsPath)

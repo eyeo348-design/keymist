@@ -23,6 +23,20 @@ inline constexpr int kDefaultRecentProjectsLimit = 10;
 inline constexpr int kMinRecentProjectsLimit = 1;
 inline constexpr int kMaxRecentProjectsLimit = 50;
 
+inline constexpr bool kDefaultRestoreWindowGeometry = true;
+
+// A complete snapshot of the settings a user can edit in the application
+// settings dialog. Internal schema state and the opaque window-geometry payload
+// are deliberately excluded.
+struct ApplicationSettingsValues
+{
+    bool restoreWindowGeometry = kDefaultRestoreWindowGeometry;
+    int recentProjectsLimit = kDefaultRecentProjectsLimit;
+
+    [[nodiscard]] bool
+    operator==(const ApplicationSettingsValues &) const noexcept = default;
+};
+
 // Owns the persistent application settings for one process.
 //
 // The service is a small, typed layer over a single QSettings object backed by
@@ -67,6 +81,11 @@ public:
     [[nodiscard]] const QByteArray &mainWindowGeometry() const noexcept;
     void setMainWindowGeometry(const QByteArray &geometry);
 
+    // When false, the application neither restores nor saves the main-window
+    // geometry. The stored geometry is kept so re-enabling the preference can
+    // restore the last saved layout.
+    [[nodiscard]] bool restoreWindowGeometry() const noexcept;
+
     // Recent project paths, most recent first. The list is a data facility
     // only: it does not load projects, check that files still exist, or delete
     // anything.
@@ -77,6 +96,14 @@ public:
     // Clamps the limit to the supported range. Truncates the list when the new
     // limit is smaller.
     void setRecentProjectsLimit(int limit);
+
+    // Applies a complete user-editable settings snapshot and writes it to disk.
+    // Validation or persistence failures leave the service values unchanged, so
+    // a failed dialog apply does not leak unsaved state. The recent-projects
+    // list is cleared only when the write succeeds.
+    [[nodiscard]] core::errors::Result<void>
+    applySettings(const ApplicationSettingsValues &values,
+                  bool clearRecentProjects);
 
     // Normalizes the path, removes any duplicate entry, and moves the path to
     // the front. Returns true when the stored list changed.
@@ -101,6 +128,7 @@ private:
     QByteArray mainWindowGeometry_;
     std::vector<std::filesystem::path> recentProjects_;
     int recentProjectsLimit_ = kDefaultRecentProjectsLimit;
+    bool restoreWindowGeometry_ = kDefaultRestoreWindowGeometry;
     bool loaded_ = false;
     bool readOnly_ = false;
     bool dirty_ = false;

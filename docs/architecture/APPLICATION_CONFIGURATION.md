@@ -22,14 +22,15 @@ The configuration system provides:
 - a data-only recent-projects list;
 - main-window geometry restoration through the application layer.
 
-It is not a project file format, a settings dialog, or a general-purpose
-serialization framework.
+It is not a project file format or a general-purpose serialization framework.
+The settings dialog is a separate UI layer that edits this service through
+`SettingsDraft`; see [Application settings UI](APPLICATION_SETTINGS_UI.md).
 
 ## 2. Application settings versus project settings
 
 | Kind | Owner | Stored in | Examples |
 | --- | --- | --- | --- |
-| Application settings | Keymist application | Per-user `keymist.ini` | Window geometry, recent project paths, recent-list limit |
+| Application settings | Keymist application | Per-user `keymist.ini` | Window geometry and restore preference, recent project paths, recent-list limit |
 | Project settings | One editing project | The future project file | Resolution, frame rate, aspect ratio, timeline, media references, project-specific preferences |
 
 Project settings must never be written into `keymist.ini`. The project module
@@ -41,10 +42,12 @@ projects those paths point to.
 
 | Component | Responsibility |
 | --- | --- |
-| `keymist_configuration` | Static library containing `ConfigurationService`; links `keymist_core` and `Qt6::Core` |
-| `ConfigurationService` | Loads and saves the INI file, validates values, applies defaults, tracks pending changes, and owns the recent-projects list |
-| `Application` | Creates the service during startup, restores window geometry after constructing the main window, and saves during shutdown |
-| `MainWindow` | Provides the Qt geometry data through inherited `saveGeometry()` / `restoreGeometry()`; it does not know about configuration |
+| `keymist_configuration` | Static library containing `ConfigurationService` and `SettingsDraft`; links `keymist_core` and `Qt6::Core` |
+| `ConfigurationService` | Loads and saves the INI file, validates values, applies defaults, tracks pending changes, owns the recent-projects list, and applies complete settings snapshots |
+| `SettingsDraft` | Non-visual editable copy used by the settings dialog; tracks the baseline, dirty state, validation, defaults, and clear-list request |
+| `Application` | Creates the service during startup, restores window geometry when enabled, opens the settings dialog, and saves during shutdown |
+| `MainWindow` | Provides the Qt geometry data through inherited `saveGeometry()` / `restoreGeometry()` and exposes **File > Settings**; it does not know about persistence |
+| `SettingsDialog` | Qt Widgets dialog that edits a draft and calls the service only on Apply/OK |
 | `ApplicationPaths` | Supplies the platform configuration directory through `QStandardPaths` |
 
 Rules:
@@ -107,8 +110,13 @@ Only settings for features that exist are exposed.
 | --- | --- | --- | --- |
 | `meta/schemaVersion` | integer | `1` | Configuration schema version. Internal; not a user preference. |
 | `ui/mainWindowGeometry` | `QByteArray` | empty | Opaque `QMainWindow::saveGeometry()` data, written during shutdown. |
+| `ui/restoreWindowGeometry` | boolean | `true` | When false, startup does not restore and shutdown does not save the main-window geometry. |
 | `project/recentProjects` | string list | empty | Normalized absolute project paths, most recent first. |
 | `project/recentProjectsLimit` | integer | `10` | Maximum number of recent project entries; valid range `1` to `50`. |
+
+These are the only keys the service writes. The user-editable subset is
+`ui/restoreWindowGeometry` and `project/recentProjectsLimit`; the recent-projects
+list can be cleared from the settings dialog.
 
 Intentionally **not** implemented:
 
@@ -132,13 +140,17 @@ Defaults are compile-time constants in `ConfigurationService.h`:
 - `kDefaultRecentProjectsLimit = 10`
 - `kMinRecentProjectsLimit = 1`
 - `kMaxRecentProjectsLimit = 50`
+- `kDefaultRestoreWindowGeometry = true`
 
 The service exposes:
 
 - `mainWindowGeometry()` / `setMainWindowGeometry()`
+- `restoreWindowGeometry()`
 - `recentProjects()`
 - `recentProjectsLimit()` / `setRecentProjectsLimit()`
 - `addRecentProject()`, `removeRecentProject()`, `clearRecentProjects()`
+- `applySettings(values, clearRecentProjects)` for the complete editable
+  snapshot
 - `schemaVersion()`, `isLoaded()`, `isReadOnly()`, `hasPendingChanges()`
 
 The raw key strings exist only inside `ConfigurationService.cpp`. A caller
@@ -161,11 +173,15 @@ Every value read from disk is treated as untrusted.
 | Duplicate recent-projects entries | Duplicates are removed, keeping the first occurrence in file order. |
 | Recent-projects list exceeds the limit | The list is truncated to the limit. |
 | Main-window geometry is not a byte array | Warning logged; the value is ignored and removed on save. |
+| Restore-geometry value is not a recognized boolean | Warning logged; the default `true` is used and the key is rewritten on save. |
 | Saved geometry is invalid | `restoreGeometry()` returns false; the default size is used. |
 | Saved geometry is off-screen | Qt's `restoreGeometry()` adjusts the window onto an available screen. |
+| Settings snapshot has an out-of-range limit | Apply fails with `InvalidArgument`; nothing is written. |
+| Settings are applied while read-only | Apply fails with `FileAccessDenied`; nothing is written. |
+| Settings file cannot be written during Apply/OK | The in-memory snapshot is rolled back, cached `QSettings` values are discarded by reopening the file, and the error is returned to the dialog; the draft stays dirty. |
 | Settings directory cannot be created | Load fails, the service is read-only, and the error is reported once. |
 | Settings file cannot be read or parsed | Load fails, the service is read-only, and the error is reported once. The damaged file is not overwritten. |
-| Settings file cannot be written | Save returns an error; the application reports it once during shutdown. |
+| Settings file cannot be written during shutdown | Save returns an error; the application reports it once. |
 
 A missing file or missing individual key is normal and is not treated as an
 error. Invalid individual values fall back without discarding the rest of the
@@ -255,15 +271,22 @@ Startup order in `Application::startUp()`:
 2. Initialize logging.
 3. Initialize error-handling integration (already value-based).
 4. Create and load the configuration service.
-5. Construct the main window and restore its geometry.
+5. Construct the main window, connect **File > Settings**, and restore its
+   geometry when `ui/restoreWindowGeometry` is enabled.
 6. Connect shutdown handlers.
 7. Mark the lifecycle ready and start the event loop.
+
+**File > Settings** opens a modal `SettingsDialog` owned by `Application`. The
+dialog edits a `SettingsDraft`; Apply and OK call
+`ConfigurationService::applySettings()`, while Cancel discards the draft. The
+application passes identity and build metadata to the dialog but keeps
+persistence in the service.
 
 Shutdown runs cleanup in reverse order:
 
 1. Stop accepting work (`aboutToQuit` requests shutdown).
-2. `shutdownMainWindow()` stores the current geometry in the service and
-   releases the window.
+2. `shutdownMainWindow()` stores the current geometry in the service when
+   geometry restoration is enabled, then releases the window.
 3. `shutdownConfiguration()` calls `save()` and reports a write failure once.
 4. Logging is flushed and shut down.
 5. The lifecycle reaches `Stopped`.
@@ -278,8 +301,9 @@ optional for startup; it must not prevent the editor from opening.
 
 ## 13. Testing approach
 
-`tests/app/configuration/configuration_test.cpp` contains the GoogleTest suite
-`keymist_configuration_tests`.
+`tests/app/configuration/configuration_test.cpp` and
+`tests/app/configuration/settings_draft_test.cpp` contain the GoogleTest suites
+for `keymist_configuration_tests`.
 
 The tests:
 
@@ -290,8 +314,13 @@ The tests:
   values, clamping, schema version handling, read-only newer files, unknown-key
   preservation, recent-project behavior, invalid storage paths, and shutdown
   cleanup ordering;
-- verify that only the four application settings keys are written, so project
+- cover draft dirty tracking, revert, defaults, validation, apply, clear-list
+  behavior, read-only rejection, and write-failure rollback;
+- verify that only the five application settings keys are written, so project
   data is not stored globally.
+
+Widget behavior is not covered by automated tests; the dialog is verified
+manually. See [Application settings UI](APPLICATION_SETTINGS_UI.md).
 
 Run them with:
 
@@ -318,12 +347,17 @@ Qt.
 5. Read and validate the value in `load()`; fall back safely and mark the
    service dirty when the stored value must be corrected.
 6. Write the value in `save()`.
-7. If the value changes meaning or encoding, increment
+7. Add the value to `ApplicationSettingsValues`, `applySettings()`, and
+   `SettingsDraft` when it is user-editable.
+8. Add the control to the appropriate settings page and connect it to the
+   draft. Do not include `QSettings` in the widget.
+9. If the value changes meaning or encoding, increment
    `kCurrentSchemaVersion` and add a migration.
-8. Add the key, type, default, and validation rules to this document.
-9. Add tests for the default, a valid value, an invalid value, and
-   persistence.
-10. Do not expose a setting for a feature that does not exist yet.
+10. Add the key, type, default, and validation rules to this document and to
+    [Application settings UI](APPLICATION_SETTINGS_UI.md).
+11. Add tests for the default, a valid value, an invalid value, persistence,
+    apply, and rollback where applicable.
+12. Do not expose a setting for a feature that does not exist yet.
 
 Keep the set small. A preference that no code reads is a maintenance burden.
 
@@ -350,6 +384,8 @@ configuration path itself is logged for diagnostics.
 
 ## Related documentation
 
+- [Application settings UI](APPLICATION_SETTINGS_UI.md) — the dialog, pages,
+  draft model, and action semantics.
 - [Application lifecycle](APPLICATION_LIFECYCLE.md) — startup, shutdown, and
   cleanup ordering.
 - [Error handling](ERROR_HANDLING.md) — `Result`, error codes, and reporting.

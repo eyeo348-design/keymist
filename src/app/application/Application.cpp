@@ -5,9 +5,11 @@
 #include "keymist/core/errors/ErrorHandler.h"
 #include "keymist/core/logging/Logger.h"
 #include "keymist/ui/MainWindow.h"
+#include "keymist/ui/SettingsDialog.h"
 #include "logging/QtLogAdapter.h"
 
 #include <QCoreApplication>
+#include <QMessageBox>
 #include <QString>
 #include <QtGlobal>
 
@@ -15,6 +17,7 @@
 #include <filesystem>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace keymist
 {
@@ -43,8 +46,22 @@ makeLogConfig(const std::filesystem::path &logDirectory)
 
 QString toQString(std::string_view text)
 {
+    if (text.empty())
+    {
+        return {};
+    }
+
     return QString::fromUtf8(text.data(),
                              static_cast<qsizetype>(text.size()));
+}
+
+QString pathToQString(const std::filesystem::path &path)
+{
+#if defined(_WIN32)
+    return QString::fromStdWString(path.wstring());
+#else
+    return QString::fromStdString(path.string());
+#endif
 }
 
 } // namespace
@@ -348,6 +365,11 @@ core::errors::Result<void> Application::initializeMainWindow()
     // make_unique may throw std::bad_alloc; the lifecycle converts exceptions
     // from startup actions into a structured error.
     mainWindow_ = std::make_unique<ui::MainWindow>();
+    mainWindow_->setSettingsAvailable(configuration_ != nullptr);
+
+    connect(mainWindow_.get(), &ui::MainWindow::settingsRequested, this,
+            [this]() { openSettingsDialog(); });
+
     restoreMainWindowGeometry();
     return core::errors::Result<void>::success();
 }
@@ -356,6 +378,13 @@ void Application::restoreMainWindowGeometry()
 {
     if (!configuration_ || !mainWindow_)
     {
+        return;
+    }
+
+    if (!configuration_->restoreWindowGeometry())
+    {
+        KEYMIST_LOG_INFO(
+            "Main window geometry restoration is disabled in settings");
         return;
     }
 
@@ -378,6 +407,35 @@ void Application::restoreMainWindowGeometry()
     // screen geometry check is required here.
 }
 
+void Application::openSettingsDialog()
+{
+    if (!mainWindow_)
+    {
+        return;
+    }
+
+    if (!configuration_)
+    {
+        QMessageBox::information(
+            mainWindow_.get(), tr("Settings"),
+            tr("Application settings are unavailable because no configuration "
+               "directory could be resolved."));
+        return;
+    }
+
+    ui::SettingsDialogInfo info;
+    info.applicationName = toQString(metadata_.name);
+    info.version = toQString(metadata_.version);
+    info.buildType = toQString(metadata_.buildType);
+    info.commit = toQString(metadata_.commit);
+    info.qtVersion = QString::fromLatin1(qVersion());
+    info.settingsFile = pathToQString(configuration_->settingsFile());
+
+    ui::SettingsDialog dialog(*configuration_, std::move(info),
+                              mainWindow_.get());
+    dialog.exec();
+}
+
 void Application::shutdownMainWindow()
 {
     if (!mainWindow_)
@@ -386,7 +444,8 @@ void Application::shutdownMainWindow()
     }
 
     if (configuration_ && configuration_->isLoaded() &&
-        !configuration_->isReadOnly())
+        !configuration_->isReadOnly() &&
+        configuration_->restoreWindowGeometry())
     {
         configuration_->setMainWindowGeometry(mainWindow_->saveGeometry());
     }

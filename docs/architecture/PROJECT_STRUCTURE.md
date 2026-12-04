@@ -6,8 +6,9 @@ tests, tools, and documentation belong.
 
 The structure is intentionally small. Version 0.1.0 contains the application
 shell and lifecycle, a minimal Qt Widgets window, the `keymist_core` logging,
-error-handling, core-type, and UUID foundations, and the toolchain check. The
-remaining module directories are reserved boundaries, not empty libraries.
+error-handling, core-type, UUID, and timebase foundations, and the toolchain
+check. The remaining module directories are reserved boundaries, not empty
+libraries.
 Nested `include/` and `src/` directories are created when a module receives its
 first real implementation file.
 
@@ -86,6 +87,12 @@ Keymist/
 │   │   │           │   ├── LogLevel.h
 │   │   │           │   ├── LogRecord.h
 │   │   │           │   └── Logger.h
+│   │   │           ├── time/
+│   │   │           │   ├── FrameRate.h
+│   │   │           │   ├── SampleRate.h
+│   │   │           │   ├── Timebase.h
+│   │   │           │   ├── TimeConversion.h
+│   │   │           │   └── TimeSystem.h
 │   │   │           ├── types/
 │   │   │           │   ├── ByteSize.h
 │   │   │           │   ├── Color.h
@@ -108,6 +115,11 @@ Keymist/
 │   │       │   ├── LogFormatter.h
 │   │       │   ├── LogFormatter.cpp
 │   │       │   └── Logger.cpp
+│   │       ├── time/
+│   │       │   ├── FrameRate.cpp
+│   │       │   ├── SampleRate.cpp
+│   │       │   ├── Timebase.cpp
+│   │       │   └── TimeConversion.cpp
 │   │       ├── types/
 │   │       │   ├── Ids.cpp
 │   │       │   ├── Rational.cpp
@@ -149,6 +161,12 @@ Keymist/
 │   │   │   └── error_test.cpp
 │   │   ├── logging/
 │   │   │   └── logging_test.cpp
+│   │   ├── time/
+│   │   │   ├── framerate_test.cpp
+│   │   │   ├── samplerate_test.cpp
+│   │   │   ├── time_conversion_test.cpp
+│   │   │   ├── time_system_test.cpp
+│   │   │   └── timebase_test.cpp
 │   │   ├── types/
 │   │   │   ├── byte_size_test.cpp
 │   │   │   ├── color_test.cpp
@@ -180,6 +198,7 @@ Keymist/
 │   │   ├── ERROR_HANDLING.md
 │   │   ├── LOGGING_SYSTEM.md
 │   │   ├── PROJECT_STRUCTURE.md
+│   │   ├── TIMEBASE_SYSTEM.md
 │   │   └── UUID_SYSTEM.md
 │   ├── development/
 │   ├── decisions/
@@ -286,13 +305,16 @@ project, timeline, audio, or effect algorithms.
 ### `src/core/`
 
 Shared foundations used by other modules. The thread-safe logging system, the
-centralized error-handling system, the core value types, and the UUID system are
-implemented in the `keymist_core` static library under `include/keymist/core/`
-and `src/`. The value layer provides UUID-backed strong identifiers, exact
-rational and time values, time ranges, Qt-free geometry, color, versions, and
-byte sizes. See [Logging system](LOGGING_SYSTEM.md),
-[Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), and
-[UUID system](UUID_SYSTEM.md). Application preferences are not a core
+centralized error-handling system, the core value types, the UUID system, and the
+exact timebase system are implemented in the `keymist_core` static library under
+`include/keymist/core/` and `src/`. The value layer provides UUID-backed strong
+identifiers, exact rational and time values, time ranges, Qt-free geometry,
+color, versions, and byte sizes. The `time/` layer provides timebases,
+timestamps, exact frame and sample rates, explicit rounding, project-time
+bridges, frame alignment, and half-open frame ranges. See
+[Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md),
+[Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), and
+[Timebase system](TIMEBASE_SYSTEM.md). Application preferences are not a core
 responsibility; they live in `src/app/configuration/` because they use Qt.
 
 Core must remain independent of Qt and the UI. Prefer the C++ standard library.
@@ -352,9 +374,9 @@ assets here.
 
 Tests are separate from production code and are never linked into the
 application. `tests/cpp20/` is the toolchain check, `tests/core/` contains the
-logging, error-handling, core-type, and UUID GoogleTest suites, and `tests/app/`
-contains the Qt-independent application lifecycle tests and the headless
-configuration tests. `tests/support/` holds the small shared helpers
+logging, error-handling, core-type, timebase, and UUID GoogleTest suites, and
+`tests/app/` contains the Qt-independent application lifecycle tests and the
+headless configuration tests. `tests/support/` holds the small shared helpers
 (`TemporaryDirectory` and file-reading utilities). GoogleTest is a test-only
 dependency configured in `cmake/TestDependencies.cmake`. Future module tests
 belong in `tests/<module>/`, for example `tests/timeline/`.
@@ -388,7 +410,7 @@ standard CMake, compiler, or Git command already solves the problem.
 
   ```cpp
   #include "keymist/ui/MainWindow.h"
-  #include "keymist/core/Time.h"
+  #include "keymist/core/time/Timebase.h"
   ```
 
 - Private headers are included relative to the module's source tree, for

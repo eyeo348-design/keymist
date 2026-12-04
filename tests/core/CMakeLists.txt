@@ -4,6 +4,11 @@
 add_executable(keymist_core_tests
     logging/logging_test.cpp
     errors/error_test.cpp
+    time/framerate_test.cpp
+    time/samplerate_test.cpp
+    time/time_conversion_test.cpp
+    time/time_system_test.cpp
+    time/timebase_test.cpp
     types/byte_size_test.cpp
     types/color_test.cpp
     types/geometry_test.cpp

@@ -1,8 +1,8 @@
 # Keymist core: shared, Qt-independent foundations.
 #
-# Logging, error handling, value types, and UUID generation are the shared
-# components. Future modules (media, project, timeline, audio, effects) may
-# depend on core, but core must never depend on them or on Qt.
+# Logging, error handling, value types, the timebase system, and UUID generation
+# are the shared components. Future modules (media, project, timeline, audio,
+# effects) may depend on core, but core must never depend on them or on Qt.
 #
 # Threads::Threads is discovered centrally in cmake/Dependencies.cmake.
 
@@ -16,6 +16,11 @@ add_library(keymist_core STATIC
     include/keymist/core/logging/LogLevel.h
     include/keymist/core/logging/LogRecord.h
     include/keymist/core/logging/Logger.h
+    include/keymist/core/time/FrameRate.h
+    include/keymist/core/time/SampleRate.h
+    include/keymist/core/time/TimeConversion.h
+    include/keymist/core/time/TimeSystem.h
+    include/keymist/core/time/Timebase.h
     include/keymist/core/types/ByteSize.h
     include/keymist/core/types/Color.h
     include/keymist/core/types/Geometry.h
@@ -33,6 +38,10 @@ add_library(keymist_core STATIC
     src/logging/LogFormatter.cpp
     src/logging/LogFormatter.h
     src/logging/Logger.cpp
+    src/time/FrameRate.cpp
+    src/time/SampleRate.cpp
+    src/time/TimeConversion.cpp
+    src/time/Timebase.cpp
     src/types/Ids.cpp
     src/types/Rational.cpp
     src/types/TimeRange.cpp

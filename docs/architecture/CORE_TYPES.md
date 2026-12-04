@@ -32,6 +32,11 @@ code should include the specific header it uses.
 | `Version.h` | `Version` | Three-component `major.minor.patch` version. |
 | `ByteSize.h` | `ByteSize` | Distinct exact byte count with display-only unit helpers. |
 
+Generic media timebases, timestamps, frame rates, sample rates, and their
+explicit conversions live in the separate `keymist::core::time` layer. See
+[Timebase system](TIMEBASE_SYSTEM.md). `types::TimeValue` remains the fixed
+project editing-time value.
+
 ## 3. Strong identifiers
 
 `StrongId<Tag>` wraps one 16-byte RFC 9562 UUID, and the `Tag` parameter makes
@@ -94,7 +99,7 @@ normalized component are rejected instead of wrapped.
 
 ## 5. Time and ranges
 
-### Timebase
+### Project editing time
 
 `TimeValue` stores an exact signed `std::int64_t` count of 1/240000-second
 ticks. There are `240000` ticks per second and `240` ticks per millisecond,
@@ -125,6 +130,10 @@ hide rounding inside an implicit `double` conversion.
   seconds.
 - There is no implicit rescaling between ticks, seconds, frames, or audio
   samples. Any such conversion is explicit and must document its rounding.
+- Generic media time uses `keymist::core::time::Timebase` and `Timestamp`.
+  Converting between those values and `TimeValue` is an explicit call in
+  `keymist/core/time/TimeConversion.h`; see
+  [Timebase system](TIMEBASE_SYSTEM.md).
 
 ### TimeRange
 
@@ -243,6 +252,9 @@ category, and the module name `core.types`; UUID errors use the module name
   copying or deserializing an identifier cannot silently create a new one.
 - **Exact time.** The authoritative representation is integer ticks, not a
   floating-point timestamp. This avoids accumulation and equality problems.
+- **Separate generic and project time.** `TimeValue` remains the fixed project
+  editing time. `core::time::Timestamp` carries an explicit timebase for media
+  and source time, and conversion between the two is an explicit call.
 - **Half-open intervals.** Time ranges and rectangles use the same
   `[start, end)` convention, so adjacency is unambiguous and partitioning
   works without gaps or double-counted boundaries.
@@ -257,8 +269,9 @@ The following are intentionally outside this layer:
 - Distributed identity coordination, identifier registration, or a shared
   cross-process node identifier.
 - Project or media serialization, including identifier text formats.
-- Timeline data structures, frame numbering, timecode, sample-rate conversion,
-  and edit operations.
+- Timeline data structures, timecode display and parsing (including
+  drop-frame), variable-frame-rate indexing, and audio resampling or
+  sample-rate conversion.
 - Media probing, decoding, encoding, FFmpeg integration, rendering, and audio
   processing.
 - Undo/redo, plugins, and effect parameter systems.
@@ -380,6 +393,9 @@ with the existing `keymist_core_tests` target. They cover:
 - color defaults, clamping, and equality;
 - version parsing, rejection, formatting, and comparison;
 - byte-size storage, comparison, and display conversions.
+
+The exact timebase system has additional deterministic suites in
+`tests/core/time/`; see [Timebase system](TIMEBASE_SYSTEM.md).
 
 The tests are headless and do not link Qt. Linux and CI verification are not
 claimed by this document; see the build report for the exact environments that

@@ -5,11 +5,11 @@ conventions for Keymist. It is the reference for where new code, resources,
 tests, tools, and documentation belong.
 
 The structure is intentionally small. Version 0.1.0 contains the application
-shell and lifecycle, a minimal Qt Widgets window, the `keymist_core` logging
-and error-handling foundations, and the toolchain check. The remaining module
-directories are reserved boundaries, not empty libraries. Nested `include/` and
-`src/` directories are created when a module receives its first real
-implementation file.
+shell and lifecycle, a minimal Qt Widgets window, the `keymist_core` logging,
+error-handling, and core-type foundations, and the toolchain check. The
+remaining module directories are reserved boundaries, not empty libraries.
+Nested `include/` and `src/` directories are created when a module receives its
+first real implementation file.
 
 For the high-level module design, see
 [Architecture overview](overview.md). For build commands, see
@@ -81,20 +81,36 @@ Keymist/
 │   │   │           │   ├── ErrorCode.h
 │   │   │           │   ├── ErrorHandler.h
 │   │   │           │   └── Result.h
-│   │   │           └── logging/
-│   │   │               ├── LogConfig.h
-│   │   │               ├── LogLevel.h
-│   │   │               ├── LogRecord.h
-│   │   │               └── Logger.h
+│   │   │           ├── logging/
+│   │   │           │   ├── LogConfig.h
+│   │   │           │   ├── LogLevel.h
+│   │   │           │   ├── LogRecord.h
+│   │   │           │   └── Logger.h
+│   │   │           └── types/
+│   │   │               ├── ByteSize.h
+│   │   │               ├── Color.h
+│   │   │               ├── Geometry.h
+│   │   │               ├── Ids.h
+│   │   │               ├── Rational.h
+│   │   │               ├── TimeRange.h
+│   │   │               ├── TimeValue.h
+│   │   │               ├── Types.h
+│   │   │               └── Version.h
 │   │   └── src/
 │   │       ├── errors/
 │   │       │   ├── Error.cpp
 │   │       │   └── ErrorHandler.cpp
-│   │       └── logging/
-│   │           ├── LogConfig.cpp
-│   │           ├── LogFormatter.h
-│   │           ├── LogFormatter.cpp
-│   │           └── Logger.cpp
+│   │       ├── logging/
+│   │       │   ├── LogConfig.cpp
+│   │       │   ├── LogFormatter.h
+│   │       │   ├── LogFormatter.cpp
+│   │       │   └── Logger.cpp
+│   │       └── types/
+│   │           ├── Ids.cpp
+│   │           ├── Rational.cpp
+│   │           ├── TimeRange.cpp
+│   │           ├── TimeValue.cpp
+│   │           └── Version.cpp
 │   ├── media/.gitkeep
 │   ├── project/.gitkeep
 │   ├── timeline/.gitkeep
@@ -122,8 +138,17 @@ Keymist/
 │   │   ├── CMakeLists.txt
 │   │   ├── errors/
 │   │   │   └── error_test.cpp
-│   │   └── logging/
-│   │       └── logging_test.cpp
+│   │   ├── logging/
+│   │   │   └── logging_test.cpp
+│   │   └── types/
+│   │       ├── byte_size_test.cpp
+│   │       ├── color_test.cpp
+│   │       ├── geometry_test.cpp
+│   │       ├── ids_test.cpp
+│   │       ├── rational_test.cpp
+│   │       ├── time_range_test.cpp
+│   │       ├── time_value_test.cpp
+│   │       └── version_test.cpp
 │   └── app/
 │       ├── CMakeLists.txt
 │       ├── configuration/
@@ -139,6 +164,7 @@ Keymist/
 │   │   ├── APPLICATION_CONFIGURATION.md
 │   │   ├── APPLICATION_LIFECYCLE.md
 │   │   ├── APPLICATION_SETTINGS_UI.md
+│   │   ├── CORE_TYPES.md
 │   │   ├── ERROR_HANDLING.md
 │   │   ├── LOGGING_SYSTEM.md
 │   │   └── PROJECT_STRUCTURE.md
@@ -246,12 +272,13 @@ project, timeline, audio, or effect algorithms.
 
 ### `src/core/`
 
-Shared foundations used by other modules. The thread-safe logging system and
-the centralized error-handling system are implemented in the `keymist_core`
-static library under `include/keymist/core/` and `src/`. Future responsibilities
-include common value types, time and duration, and application-wide utilities.
-See [Logging system](LOGGING_SYSTEM.md) and
-[Error handling](ERROR_HANDLING.md). Application preferences are not a core
+Shared foundations used by other modules. The thread-safe logging system, the
+centralized error-handling system, and the core value types are implemented in
+the `keymist_core` static library under `include/keymist/core/` and `src/`. The
+value layer provides strong identifiers, exact rational and time values, time
+ranges, Qt-free geometry, color, versions, and byte sizes. See
+[Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), and
+[Core types](CORE_TYPES.md). Application preferences are not a core
 responsibility; they live in `src/app/configuration/` because they use Qt.
 
 Core must remain independent of Qt and the UI. Prefer the C++ standard library.
@@ -311,12 +338,12 @@ assets here.
 
 Tests are separate from production code and are never linked into the
 application. `tests/cpp20/` is the toolchain check, `tests/core/` contains the
-logging and error-handling GoogleTest suites, and `tests/app/` contains the
-Qt-independent application lifecycle tests and the headless configuration
-tests. `tests/support/` holds the small shared helpers (`TemporaryDirectory` and
-file-reading utilities). GoogleTest is a test-only dependency configured in
-`cmake/TestDependencies.cmake`. Future module tests belong in `tests/<module>/`,
-for example `tests/timeline/`.
+logging, error-handling, and core-type GoogleTest suites, and `tests/app/`
+contains the Qt-independent application lifecycle tests and the headless
+configuration tests. `tests/support/` holds the small shared helpers
+(`TemporaryDirectory` and file-reading utilities). GoogleTest is a test-only
+dependency configured in `cmake/TestDependencies.cmake`. Future module tests
+belong in `tests/<module>/`, for example `tests/timeline/`.
 
 Keep test-specific fixtures and assets inside the test directory that uses them.
 Do not make production targets depend on test code or GoogleTest. See
@@ -427,13 +454,13 @@ The current targets are:
 
 | Target | Kind | Purpose |
 | --- | --- | --- |
-| `keymist_core` | Static library | Qt-independent foundations: logging and error handling. |
+| `keymist_core` | Static library | Qt-independent foundations: logging, error handling, and core value types. |
 | `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, and cleanup stack. |
 | `keymist_configuration` | Static library | Qt Core application settings service, INI persistence backend, and non-visual settings draft model. |
 | `keymist_ui` | Static library | Qt Widgets interface: main window and application settings dialog. |
 | `keymist` | Executable | Application entry point and composition root. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
-| `keymist_core_tests` | Executable | GoogleTest suites for logging and error handling, discovered as individual CTest entries. |
+| `keymist_core_tests` | Executable | GoogleTest suites for logging, error handling, and core types, discovered as individual CTest entries. |
 | `keymist_app_tests` | Executable | GoogleTest suites for the application lifecycle, discovered as individual CTest entries. |
 | `keymist_configuration_tests` | Executable | Headless GoogleTest suite for application settings, discovered as individual CTest entries. |
 | `keymist_test_support` | Interface | Header-only `TemporaryDirectory` and file helpers shared by test targets. |

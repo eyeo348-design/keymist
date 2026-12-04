@@ -4,6 +4,14 @@
 add_executable(keymist_core_tests
     logging/logging_test.cpp
     errors/error_test.cpp
+    types/byte_size_test.cpp
+    types/color_test.cpp
+    types/geometry_test.cpp
+    types/ids_test.cpp
+    types/rational_test.cpp
+    types/time_range_test.cpp
+    types/time_value_test.cpp
+    types/version_test.cpp
 )
 
 target_link_libraries(keymist_core_tests PRIVATE

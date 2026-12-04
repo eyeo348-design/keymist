@@ -16,12 +16,26 @@ add_library(keymist_core STATIC
     include/keymist/core/logging/LogLevel.h
     include/keymist/core/logging/LogRecord.h
     include/keymist/core/logging/Logger.h
+    include/keymist/core/types/ByteSize.h
+    include/keymist/core/types/Color.h
+    include/keymist/core/types/Geometry.h
+    include/keymist/core/types/Ids.h
+    include/keymist/core/types/Rational.h
+    include/keymist/core/types/TimeRange.h
+    include/keymist/core/types/TimeValue.h
+    include/keymist/core/types/Version.h
+    include/keymist/core/types/Types.h
     src/errors/Error.cpp
     src/errors/ErrorHandler.cpp
     src/logging/LogConfig.cpp
     src/logging/LogFormatter.cpp
     src/logging/LogFormatter.h
     src/logging/Logger.cpp
+    src/types/Ids.cpp
+    src/types/Rational.cpp
+    src/types/TimeRange.cpp
+    src/types/TimeValue.cpp
+    src/types/Version.cpp
 )
 
 # Public headers are included as "keymist/core/...".

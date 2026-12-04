@@ -5,6 +5,7 @@
 - [Logging system](architecture/LOGGING_SYSTEM.md) — the core logger: levels, formatting, configuration, rotation, thread safety, and Qt forwarding.
 - [Error handling](architecture/ERROR_HANDLING.md) — error values, codes, categories, `Result`, propagation, exceptions policy, logging integration, and boundaries.
 - [Core types](architecture/CORE_TYPES.md) — identifiers, rational and time values, ranges, geometry, color, version, byte sizes, numeric decisions, and validation rules.
+- [UUID system](architecture/UUID_SYSTEM.md) — RFC 9562 UUIDv4/v7 values, secure randomness, parsing, monotonic generation, strongly typed IDs, and persistence guidance.
 - [Application lifecycle](architecture/APPLICATION_LIFECYCLE.md) — states, startup order, failure handling, shutdown, resource cleanup, Qt integration, runtime directories, and exit codes.
 - [Application configuration](architecture/APPLICATION_CONFIGURATION.md) — application settings versus project settings, the INI backend, storage locations, defaults, validation, schema versioning, recent projects, and lifecycle integration.
 - [Application settings UI](architecture/APPLICATION_SETTINGS_UI.md) — the settings dialog, exposed categories, draft model, Apply/Cancel/OK semantics, read-only behavior, and manual verification.

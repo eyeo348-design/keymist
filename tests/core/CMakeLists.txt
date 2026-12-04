@@ -12,6 +12,8 @@ add_executable(keymist_core_tests
     types/time_range_test.cpp
     types/time_value_test.cpp
     types/version_test.cpp
+    uuid/uuid_generator_test.cpp
+    uuid/uuid_test.cpp
 )
 
 target_link_libraries(keymist_core_tests PRIVATE

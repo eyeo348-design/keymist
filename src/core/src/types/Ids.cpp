@@ -1,57 +1,55 @@
 #include "keymist/core/types/Ids.h"
 
-#include <atomic>
-#include <random>
+#include "keymist/core/errors/Error.h"
+#include "keymist/core/uuid/UuidGenerator.h"
 
-namespace keymist::core::types::detail
+namespace keymist::core::types
 {
 
 namespace
 {
 
-// A random starting point makes collisions between separate processes unlikely
-// without making uniqueness depend on wall-clock time. The counter still
-// guarantees that a single process never repeats a value until it wraps.
-std::uint64_t initialIdSeed() noexcept
+core::errors::Error invalidIdentifier()
 {
-    try
-    {
-        std::random_device device;
-        const std::uint64_t high =
-            static_cast<std::uint64_t>(device()) << 32U;
-        const std::uint64_t low = static_cast<std::uint64_t>(device());
-        const std::uint64_t seed = high ^ low;
-        return seed == 0 ? 1 : seed;
-    }
-    catch (...)
-    {
-        // Some platforms cannot provide entropy. The counter remains
-        // process-unique; only cross-process collision resistance is reduced.
-        return 0x9E3779B97F4A7C15ULL;
-    }
+    return core::errors::makeError(core::errors::ErrorCode::InvalidArgument,
+                                   core::errors::ErrorCategory::Core,
+                                   "Identifier must not be the Nil UUID")
+        .withModule("core.types");
 }
 
 } // namespace
 
-std::uint64_t nextIdValue() noexcept
+template <typename Tag>
+core::errors::Result<StrongId<Tag>>
+StrongId<Tag>::fromUuid(uuid::Uuid value)
 {
-    static std::atomic<std::uint64_t> counter{initialIdSeed()};
-
-    std::uint64_t value = counter.fetch_add(1, std::memory_order_relaxed);
-
-    // Zero is reserved for the invalid identifier. Wrapping past 2^64-1 is not
-    // reachable in practice, but skipping zero keeps the invariant intact.
-    if (value == 0)
+    if (value.isNil())
     {
-        value = counter.fetch_add(1, std::memory_order_relaxed);
-
-        if (value == 0)
-        {
-            value = 1;
-        }
+        return core::errors::Result<StrongId>::failure(invalidIdentifier());
     }
 
-    return value;
+    return core::errors::Result<StrongId>::success(StrongId(value));
 }
 
-} // namespace keymist::core::types::detail
+template <typename Tag>
+core::errors::Result<StrongId<Tag>> StrongId<Tag>::generate()
+{
+    const auto generated = uuid::generateV7();
+
+    if (!generated)
+    {
+        return core::errors::Result<StrongId>::failure(generated.error());
+    }
+
+    return core::errors::Result<StrongId>::success(StrongId(generated.value()));
+}
+
+template class StrongId<detail::ProjectIdTag>;
+template class StrongId<detail::MediaIdTag>;
+template class StrongId<detail::TrackIdTag>;
+template class StrongId<detail::ClipIdTag>;
+template class StrongId<detail::EffectIdTag>;
+template class StrongId<detail::KeyframeIdTag>;
+template class StrongId<detail::SequenceIdTag>;
+
+} // namespace keymist::core::types

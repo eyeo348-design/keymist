@@ -1,10 +1,10 @@
 #include "keymist/core/types/Ids.h"
 
 #include "keymist/core/errors/ErrorCode.h"
+#include "keymist/core/uuid/Uuid.h"
 
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <functional>
 #include <type_traits>
 #include <unordered_set>
@@ -16,13 +16,21 @@ namespace
 using keymist::core::errors::ErrorCode;
 using keymist::core::types::ClipId;
 using keymist::core::types::EffectId;
+using keymist::core::types::KeyframeId;
 using keymist::core::types::MediaId;
 using keymist::core::types::ProjectId;
+using keymist::core::types::SequenceId;
 using keymist::core::types::TrackId;
+using keymist::core::uuid::Uuid;
+
+constexpr const char *kSampleUuidText =
+    "01890c2a-7b3c-7def-8abc-0123456789ab";
 
 // The tag parameter must make each identifier a distinct type. These checks
 // fail at compile time if the identifiers ever become interchangeable.
 static_assert(!std::is_same_v<ProjectId, MediaId>);
+static_assert(!std::is_same_v<ClipId, KeyframeId>);
+static_assert(!std::is_same_v<SequenceId, TrackId>);
 static_assert(!std::is_constructible_v<ProjectId, MediaId>);
 static_assert(!std::is_assignable_v<ProjectId &, MediaId>);
 static_assert(!std::is_convertible_v<MediaId, ProjectId>);
@@ -30,36 +38,73 @@ static_assert(std::is_trivially_copyable_v<ProjectId>);
 static_assert(std::is_nothrow_copy_constructible_v<ProjectId>);
 static_assert(std::is_nothrow_move_constructible_v<ProjectId>);
 
-TEST(IdTests, DefaultsToInvalid)
+TEST(IdTests, DefaultsToInvalidNil)
 {
     const ProjectId id;
 
     EXPECT_FALSE(id.isValid());
-    EXPECT_EQ(id.value(), std::uint64_t{0});
+    EXPECT_TRUE(id.uuid().isNil());
+    EXPECT_EQ(id.uuid(), Uuid{});
 }
 
-TEST(IdTests, RejectsZeroValue)
+TEST(IdTests, RejectsNilUuid)
 {
-    const auto id = ProjectId::fromValue(0);
+    const auto id = ProjectId::fromUuid(Uuid{});
 
     ASSERT_FALSE(id);
     EXPECT_EQ(id.error().code(), ErrorCode::InvalidArgument);
 }
 
-TEST(IdTests, AcceptsNonZeroValue)
+TEST(IdTests, WrapsAndPreservesUuid)
 {
-    const auto id = ProjectId::fromValue(42);
+    const auto parsed = Uuid::parse(kSampleUuidText);
+    ASSERT_TRUE(parsed);
 
+    const auto id = ClipId::fromUuid(parsed.value());
     ASSERT_TRUE(id);
+
     EXPECT_TRUE(id.value().isValid());
-    EXPECT_EQ(id.value().value(), std::uint64_t{42});
+    EXPECT_EQ(id.value().uuid(), parsed.value());
+    EXPECT_EQ(id.value().uuid().bytes(), parsed.value().bytes());
+    EXPECT_EQ(id.value().toString(), kSampleUuidText);
+}
+
+TEST(IdTests, PreservesNonRfcUuidForLoadedData)
+{
+    const auto parsed = Uuid::parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+    ASSERT_TRUE(parsed);
+
+    const auto id = MediaId::fromUuid(parsed.value());
+    ASSERT_TRUE(id);
+    EXPECT_EQ(id.value().uuid(), parsed.value());
+    EXPECT_FALSE(id.value().uuid().hasRfcVariant());
+}
+
+TEST(IdTests, GeneratesVersionSevenUuid)
+{
+    const auto first = ProjectId::generate();
+    const auto second = ProjectId::generate();
+
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+
+    EXPECT_TRUE(first.value().isValid());
+    EXPECT_FALSE(first.value().uuid().isNil());
+    EXPECT_EQ(first.value().uuid().version(), 7U);
+    EXPECT_TRUE(first.value().uuid().hasRfcVariant());
+    EXPECT_NE(first.value(), second.value());
 }
 
 TEST(IdTests, ComparesValues)
 {
-    const auto first = ProjectId::fromValue(1);
-    const auto second = ProjectId::fromValue(2);
-    const auto same = ProjectId::fromValue(1);
+    const auto firstText = Uuid::parse("00000000-0000-4000-8000-000000000001");
+    const auto secondText = Uuid::parse("00000000-0000-4000-8000-000000000002");
+    ASSERT_TRUE(firstText);
+    ASSERT_TRUE(secondText);
+
+    const auto first = ProjectId::fromUuid(firstText.value());
+    const auto second = ProjectId::fromUuid(secondText.value());
+    const auto same = ProjectId::fromUuid(firstText.value());
 
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
@@ -72,46 +117,54 @@ TEST(IdTests, ComparesValues)
 
 TEST(IdTests, PreservesValueAcrossCopyAndMove)
 {
-    const auto original = ClipId::fromValue(7);
+    const auto parsed = Uuid::parse(kSampleUuidText);
+    ASSERT_TRUE(parsed);
+    const auto original = EffectId::fromUuid(parsed.value());
     ASSERT_TRUE(original);
 
-    const ClipId copy = original.value();
-    ClipId source = original.value();
-    ClipId moved = std::move(source);
+    const EffectId copy = original.value();
+    EffectId source = original.value();
+    EffectId moved = std::move(source);
 
-    EXPECT_EQ(copy.value(), std::uint64_t{7});
-    EXPECT_EQ(moved.value(), std::uint64_t{7});
-}
-
-TEST(IdTests, GeneratesValidDistinctIdentifiers)
-{
-    const ProjectId first = ProjectId::generate();
-    const ProjectId second = ProjectId::generate();
-
-    EXPECT_TRUE(first.isValid());
-    EXPECT_TRUE(second.isValid());
-    EXPECT_NE(first, second);
+    EXPECT_EQ(copy.uuid(), parsed.value());
+    EXPECT_EQ(moved.uuid(), parsed.value());
 }
 
 TEST(IdTests, GeneratedIdentifiersAreUniqueInBulk)
 {
-    std::unordered_set<std::uint64_t> values;
+    std::unordered_set<ProjectId> values;
 
     for (int index = 0; index < 1000; ++index)
     {
-        const TrackId id = TrackId::generate();
-        EXPECT_TRUE(id.isValid());
+        const auto id = ProjectId::generate();
+        ASSERT_TRUE(id) << "generation failed at index " << index;
         EXPECT_TRUE(values.insert(id.value()).second);
     }
 }
 
-TEST(IdTests, HashMatchesUnderlyingValue)
+TEST(IdTests, HashMatchesUnderlyingUuid)
 {
-    const auto id = EffectId::fromValue(99);
+    const auto parsed = Uuid::parse(kSampleUuidText);
+    ASSERT_TRUE(parsed);
+    const auto id = KeyframeId::fromUuid(parsed.value());
     ASSERT_TRUE(id);
 
-    EXPECT_EQ(std::hash<EffectId>{}(id.value()),
-              std::hash<std::uint64_t>{}(std::uint64_t{99}));
+    EXPECT_EQ(std::hash<KeyframeId>{}(id.value()),
+              std::hash<Uuid>{}(parsed.value()));
+}
+
+TEST(IdTests, WorksInUnorderedContainers)
+{
+    const auto parsed = Uuid::parse(kSampleUuidText);
+    ASSERT_TRUE(parsed);
+    const auto id = SequenceId::fromUuid(parsed.value());
+    ASSERT_TRUE(id);
+
+    std::unordered_set<SequenceId> ids;
+    EXPECT_TRUE(ids.insert(id.value()).second);
+    EXPECT_FALSE(ids.insert(id.value()).second);
+    EXPECT_EQ(ids.size(), 1U);
+    EXPECT_EQ(ids.count(id.value()), 1U);
 }
 
 } // namespace

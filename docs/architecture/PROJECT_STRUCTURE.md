@@ -6,7 +6,7 @@ tests, tools, and documentation belong.
 
 The structure is intentionally small. Version 0.1.0 contains the application
 shell and lifecycle, a minimal Qt Widgets window, the `keymist_core` logging,
-error-handling, and core-type foundations, and the toolchain check. The
+error-handling, core-type, and UUID foundations, and the toolchain check. The
 remaining module directories are reserved boundaries, not empty libraries.
 Nested `include/` and `src/` directories are created when a module receives its
 first real implementation file.
@@ -86,16 +86,19 @@ Keymist/
 │   │   │           │   ├── LogLevel.h
 │   │   │           │   ├── LogRecord.h
 │   │   │           │   └── Logger.h
-│   │   │           └── types/
-│   │   │               ├── ByteSize.h
-│   │   │               ├── Color.h
-│   │   │               ├── Geometry.h
-│   │   │               ├── Ids.h
-│   │   │               ├── Rational.h
-│   │   │               ├── TimeRange.h
-│   │   │               ├── TimeValue.h
-│   │   │               ├── Types.h
-│   │   │               └── Version.h
+│   │   │           ├── types/
+│   │   │           │   ├── ByteSize.h
+│   │   │           │   ├── Color.h
+│   │   │           │   ├── Geometry.h
+│   │   │           │   ├── Ids.h
+│   │   │           │   ├── Rational.h
+│   │   │           │   ├── TimeRange.h
+│   │   │           │   ├── TimeValue.h
+│   │   │           │   ├── Types.h
+│   │   │           │   └── Version.h
+│   │   │           └── uuid/
+│   │   │               ├── Uuid.h
+│   │   │               └── UuidGenerator.h
 │   │   └── src/
 │   │       ├── errors/
 │   │       │   ├── Error.cpp
@@ -105,12 +108,18 @@ Keymist/
 │   │       │   ├── LogFormatter.h
 │   │       │   ├── LogFormatter.cpp
 │   │       │   └── Logger.cpp
-│   │       └── types/
-│   │           ├── Ids.cpp
-│   │           ├── Rational.cpp
-│   │           ├── TimeRange.cpp
-│   │           ├── TimeValue.cpp
-│   │           └── Version.cpp
+│   │       ├── types/
+│   │       │   ├── Ids.cpp
+│   │       │   ├── Rational.cpp
+│   │       │   ├── TimeRange.cpp
+│   │       │   ├── TimeValue.cpp
+│   │       │   └── Version.cpp
+│   │       └── uuid/
+│   │           ├── SecureRandom.h
+│   │           ├── SecureRandomPosix.cpp
+│   │           ├── SecureRandomWindows.cpp
+│   │           ├── Uuid.cpp
+│   │           └── UuidGenerator.cpp
 │   ├── media/.gitkeep
 │   ├── project/.gitkeep
 │   ├── timeline/.gitkeep
@@ -140,15 +149,18 @@ Keymist/
 │   │   │   └── error_test.cpp
 │   │   ├── logging/
 │   │   │   └── logging_test.cpp
-│   │   └── types/
-│   │       ├── byte_size_test.cpp
-│   │       ├── color_test.cpp
-│   │       ├── geometry_test.cpp
-│   │       ├── ids_test.cpp
-│   │       ├── rational_test.cpp
-│   │       ├── time_range_test.cpp
-│   │       ├── time_value_test.cpp
-│   │       └── version_test.cpp
+│   │   ├── types/
+│   │   │   ├── byte_size_test.cpp
+│   │   │   ├── color_test.cpp
+│   │   │   ├── geometry_test.cpp
+│   │   │   ├── ids_test.cpp
+│   │   │   ├── rational_test.cpp
+│   │   │   ├── time_range_test.cpp
+│   │   │   ├── time_value_test.cpp
+│   │   │   └── version_test.cpp
+│   │   └── uuid/
+│   │       ├── uuid_generator_test.cpp
+│   │       └── uuid_test.cpp
 │   └── app/
 │       ├── CMakeLists.txt
 │       ├── configuration/
@@ -167,7 +179,8 @@ Keymist/
 │   │   ├── CORE_TYPES.md
 │   │   ├── ERROR_HANDLING.md
 │   │   ├── LOGGING_SYSTEM.md
-│   │   └── PROJECT_STRUCTURE.md
+│   │   ├── PROJECT_STRUCTURE.md
+│   │   └── UUID_SYSTEM.md
 │   ├── development/
 │   ├── decisions/
 │   └── user/.gitkeep
@@ -273,12 +286,13 @@ project, timeline, audio, or effect algorithms.
 ### `src/core/`
 
 Shared foundations used by other modules. The thread-safe logging system, the
-centralized error-handling system, and the core value types are implemented in
-the `keymist_core` static library under `include/keymist/core/` and `src/`. The
-value layer provides strong identifiers, exact rational and time values, time
-ranges, Qt-free geometry, color, versions, and byte sizes. See
-[Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), and
-[Core types](CORE_TYPES.md). Application preferences are not a core
+centralized error-handling system, the core value types, and the UUID system are
+implemented in the `keymist_core` static library under `include/keymist/core/`
+and `src/`. The value layer provides UUID-backed strong identifiers, exact
+rational and time values, time ranges, Qt-free geometry, color, versions, and
+byte sizes. See [Logging system](LOGGING_SYSTEM.md),
+[Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), and
+[UUID system](UUID_SYSTEM.md). Application preferences are not a core
 responsibility; they live in `src/app/configuration/` because they use Qt.
 
 Core must remain independent of Qt and the UI. Prefer the C++ standard library.
@@ -338,7 +352,7 @@ assets here.
 
 Tests are separate from production code and are never linked into the
 application. `tests/cpp20/` is the toolchain check, `tests/core/` contains the
-logging, error-handling, and core-type GoogleTest suites, and `tests/app/`
+logging, error-handling, core-type, and UUID GoogleTest suites, and `tests/app/`
 contains the Qt-independent application lifecycle tests and the headless
 configuration tests. `tests/support/` holds the small shared helpers
 (`TemporaryDirectory` and file-reading utilities). GoogleTest is a test-only
@@ -454,7 +468,7 @@ The current targets are:
 
 | Target | Kind | Purpose |
 | --- | --- | --- |
-| `keymist_core` | Static library | Qt-independent foundations: logging, error handling, and core value types. |
+| `keymist_core` | Static library | Qt-independent foundations: logging, error handling, core value types, and UUID generation. |
 | `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, and cleanup stack. |
 | `keymist_configuration` | Static library | Qt Core application settings service, INI persistence backend, and non-visual settings draft model. |
 | `keymist_ui` | Static library | Qt Widgets interface: main window and application settings dialog. |

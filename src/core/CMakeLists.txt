@@ -1,8 +1,8 @@
 # Keymist core: shared, Qt-independent foundations.
 #
-# The logging and error-handling systems are the first components. Future
-# modules (media, project, timeline, audio, effects) may depend on core, but
-# core must never depend on them or on Qt.
+# Logging, error handling, value types, and UUID generation are the shared
+# components. Future modules (media, project, timeline, audio, effects) may
+# depend on core, but core must never depend on them or on Qt.
 #
 # Threads::Threads is discovered centrally in cmake/Dependencies.cmake.
 
@@ -25,6 +25,8 @@ add_library(keymist_core STATIC
     include/keymist/core/types/TimeValue.h
     include/keymist/core/types/Version.h
     include/keymist/core/types/Types.h
+    include/keymist/core/uuid/Uuid.h
+    include/keymist/core/uuid/UuidGenerator.h
     src/errors/Error.cpp
     src/errors/ErrorHandler.cpp
     src/logging/LogConfig.cpp
@@ -36,7 +38,16 @@ add_library(keymist_core STATIC
     src/types/TimeRange.cpp
     src/types/TimeValue.cpp
     src/types/Version.cpp
+    src/uuid/SecureRandom.h
+    src/uuid/Uuid.cpp
+    src/uuid/UuidGenerator.cpp
 )
+
+if(WIN32)
+    target_sources(keymist_core PRIVATE src/uuid/SecureRandomWindows.cpp)
+else()
+    target_sources(keymist_core PRIVATE src/uuid/SecureRandomPosix.cpp)
+endif()
 
 # Public headers are included as "keymist/core/...".
 target_include_directories(keymist_core PUBLIC
@@ -47,6 +58,13 @@ target_link_libraries(keymist_core PUBLIC
     keymist_compile_options
     Threads::Threads
 )
+
+# BCryptGenRandom is the Windows system-preferred CSPRNG. The dependency is
+# private to the implementation; no platform header appears in public Core
+# headers.
+if(WIN32)
+    target_link_libraries(keymist_core PRIVATE bcrypt)
+endif()
 
 # Core objects may be linked into shared libraries later, so keep them position
 # independent on platforms that distinguish.

@@ -21,7 +21,9 @@ code should include the specific header it uses.
 
 | Header | Type | Purpose |
 | --- | --- | --- |
-| `Ids.h` | `ProjectId`, `MediaId`, `TrackId`, `ClipId`, `EffectId` | Type-safe 64-bit identifiers for domain objects. |
+| `Ids.h` | `ProjectId`, `MediaId`, `TrackId`, `ClipId`, `EffectId`, `KeyframeId`, `SequenceId` | Type-safe identifiers wrapping a UUID. |
+| `uuid/Uuid.h` | `Uuid` | 16-byte RFC 9562 UUID value with parsing and formatting. |
+| `uuid/UuidGenerator.h` | `UuidGenerator` | RFC 9562 UUIDv7 and UUIDv4 generation. |
 | `Rational.h` | `Rational` | Exact normalized numerator/denominator value. |
 | `TimeValue.h` | `TimeValue` | Exact signed editing-time value in 1/240000-second ticks. |
 | `TimeRange.h` | `TimeRange` | Half-open interval `[start, end)` over `TimeValue`. |
@@ -32,40 +34,44 @@ code should include the specific header it uses.
 
 ## 3. Strong identifiers
 
-`StrongId<Tag>` is a 64-bit unsigned value whose `Tag` parameter makes each
-identifier a distinct type. The public aliases are `ProjectId`, `MediaId`,
-`TrackId`, `ClipId`, and `EffectId`.
+`StrongId<Tag>` wraps one 16-byte RFC 9562 UUID, and the `Tag` parameter makes
+each identifier a distinct type. The public aliases are `ProjectId`, `MediaId`,
+`TrackId`, `ClipId`, `EffectId`, `KeyframeId`, and `SequenceId`.
 
-- Value `0` is reserved for the invalid/default state. A default-constructed
-  identifier is invalid.
-- `fromValue()` is the only way to reconstruct an identifier from an external
-  integer. It rejects `0` with `ErrorCode::InvalidArgument`.
-- `generate()` returns a valid identifier. Generation is separate from
-  representation, so constructing or copying an identifier never creates a new
-  value.
-- There is no implicit conversion to or from integers or strings. Identifiers
-  for different object kinds cannot be compared, assigned, or passed
-  interchangeably.
+- The default value is the Nil UUID, which is reserved as the invalid/default
+  state. A default-constructed identifier is invalid.
+- `fromUuid()` is the only way to reconstruct an identifier from an external
+  UUID. It rejects Nil with `ErrorCode::InvalidArgument` and preserves every
+  other value exactly, including unknown versions or variants.
+- `generate()` creates a new UUIDv7 through the central generator and returns a
+  `Result`. Generation is separate from representation, so constructing,
+  copying, deserializing, or restoring an identifier never creates a new value.
+- There is no implicit conversion between identifier types or between an
+  identifier and a UUID. Identifiers for different object kinds cannot be
+  compared, assigned, or passed interchangeably.
+- `uuid()` exposes the underlying value for serialization; `toString()` returns
+  the canonical lowercase text.
 - Equality, ordering, and `std::hash` are available.
 
-### Uniqueness limits
+### Identity semantics
 
-`generate()` uses one process-local atomic counter. The counter is seeded from
-`std::random_device` so that two processes are unlikely to start at the same
-value, but uniqueness is only guaranteed within one process. A single process
-will not repeat a value until the 64-bit counter wraps, which is not reachable
-in practice.
+The UUID system provides durable identity for long-lived projects:
 
-This is intentionally not a UUID system:
+- Existing identifiers are loaded and passed through `fromUuid()` unchanged.
+  Loading never regenerates identifiers.
+- Moving, trimming, reordering, or re-parenting an object does not change its
+  identifier.
+- Undo and redo restore stored identifiers; they do not create new ones.
+- Duplicating a project should create a new `ProjectId`. Whether child IDs are
+  preserved or remapped is an explicit import/duplication policy; it is never
+  an automatic side effect of copying a value.
+- A media asset's identity is its `MediaId`, not its filesystem path, so
+  relinking a moved file keeps the same identity.
 
-- It does not guarantee global uniqueness across processes or machines.
-- It is not suitable as a persistent, cross-process identity without an
-  additional namespace, registration, or UUID scheme.
-- It does not use wall-clock timestamps, because timestamps are not unique and
-  make identifiers predictable.
-
-If a later feature needs durable global identity, it should add an explicit
-serialization or UUID layer rather than changing the meaning of these values.
+UUIDv7 values from one generator are monotonic, but this is a generation
+property, not a timestamp guarantee. See
+[UUID system](UUID_SYSTEM.md) for the bit layout, monotonic algorithm, secure
+random sources, and persistence guidance.
 
 ## 4. Rational
 
@@ -199,8 +205,9 @@ Other utilities are deferred until a real consumer exists. See section 11.
 ## 9. Validation and error handling
 
 Recoverable validation failures use the existing `keymist::core::errors`
-system. New errors use `ErrorCode::InvalidArgument`, the `Core` category, and
-the module name `core.types`.
+system. Core value-type errors use `ErrorCode::InvalidArgument`, the `Core`
+category, and the module name `core.types`; UUID errors use the module name
+`core.uuid`.
 
 - Operations that cannot fail are direct constructors or `constexpr` factories.
 - Operations that can fail return `Result<T>` and never throw for ordinary
@@ -247,8 +254,8 @@ the module name `core.types`.
 
 The following are intentionally outside this layer:
 
-- UUID generation, parsing, or persistence.
-- Identifier namespaces, registration, or cross-process uniqueness guarantees.
+- Distributed identity coordination, identifier registration, or a shared
+  cross-process node identifier.
 - Project or media serialization, including identifier text formats.
 - Timeline data structures, frame numbering, timecode, sample-rate conversion,
   and edit operations.
@@ -269,17 +276,28 @@ The following are intentionally outside this layer:
 
 using keymist::core::types::ProjectId;
 
-ProjectId project = ProjectId::generate();
-const auto restored = ProjectId::fromValue(project.value());
+const auto project = ProjectId::generate();
 
-if (!restored)
+if (!project)
 {
-    // Invalid or zero external value.
+    // Secure randomness or the system clock failed.
 }
 
-if (restored && project == restored.value())
+const auto parsed =
+    keymist::core::uuid::Uuid::parse("01890c2a-7b3c-7def-8abc-0123456789ab");
+
+if (!parsed)
 {
-    // Same identifier.
+    // Malformed persisted text.
+}
+else
+{
+    const auto restored = ProjectId::fromUuid(parsed.value());
+
+    if (restored && project && restored.value() == project.value())
+    {
+        // Same identifier.
+    }
 }
 ```
 

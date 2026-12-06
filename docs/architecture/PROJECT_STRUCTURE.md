@@ -6,7 +6,8 @@ tests, tools, and documentation belong.
 
 The structure is intentionally small. Version 0.1.0 contains the application
 shell and lifecycle, a minimal Qt Widgets window, the `keymist_core` logging,
-error-handling, core-type, UUID, and timebase foundations, and the toolchain
+error-handling, core-type, UUID, timebase, and frame-rate/video-standards
+foundations, and the toolchain
 check. The remaining module directories are reserved boundaries, not empty
 libraries.
 Nested `include/` and `src/` directories are created when a module receives its
@@ -103,9 +104,19 @@ Keymist/
 │   │   │           │   ├── TimeValue.h
 │   │   │           │   ├── Types.h
 │   │   │           │   └── Version.h
-│   │   │           └── uuid/
-│   │   │               ├── Uuid.h
-│   │   │               └── UuidGenerator.h
+│   │   │           ├── uuid/
+│   │   │           │   ├── Uuid.h
+│   │   │           │   └── UuidGenerator.h
+│   │   │           └── video/
+│   │   │               ├── AspectRatio.h
+│   │   │               ├── ScanMode.h
+│   │   │               ├── SequenceConfig.h
+│   │   │               ├── VideoCapabilities.h
+│   │   │               ├── VideoFormat.h
+│   │   │               ├── VideoPreset.h
+│   │   │               ├── VideoResolution.h
+│   │   │               ├── VideoStandards.h
+│   │   │               └── VideoSystem.h
 │   │   └── src/
 │   │       ├── errors/
 │   │       │   ├── Error.cpp
@@ -126,12 +137,22 @@ Keymist/
 │   │       │   ├── TimeRange.cpp
 │   │       │   ├── TimeValue.cpp
 │   │       │   └── Version.cpp
-│   │       └── uuid/
-│   │           ├── SecureRandom.h
-│   │           ├── SecureRandomPosix.cpp
-│   │           ├── SecureRandomWindows.cpp
-│   │           ├── Uuid.cpp
-│   │           └── UuidGenerator.cpp
+│   │       ├── uuid/
+│   │       │   ├── SecureRandom.h
+│   │       │   ├── SecureRandomPosix.cpp
+│   │       │   ├── SecureRandomWindows.cpp
+│   │       │   ├── Uuid.cpp
+│   │       │   └── UuidGenerator.cpp
+│   │       └── video/
+│   │           ├── AspectRatio.cpp
+│   │           ├── ScanMode.cpp
+│   │           ├── SequenceConfig.cpp
+│   │           ├── VideoCapabilities.cpp
+│   │           ├── VideoError.h
+│   │           ├── VideoFormat.cpp
+│   │           ├── VideoPreset.cpp
+│   │           ├── VideoResolution.cpp
+│   │           └── VideoStandards.cpp
 │   ├── media/.gitkeep
 │   ├── project/.gitkeep
 │   ├── timeline/.gitkeep
@@ -176,9 +197,21 @@ Keymist/
 │   │   │   ├── time_range_test.cpp
 │   │   │   ├── time_value_test.cpp
 │   │   │   └── version_test.cpp
-│   │   └── uuid/
-│   │       ├── uuid_generator_test.cpp
-│   │       └── uuid_test.cpp
+│   │   ├── uuid/
+│   │   │   ├── uuid_generator_test.cpp
+│   │   │   └── uuid_test.cpp
+│   │   └── video/
+│   │       ├── aspect_ratio_test.cpp
+│   │       ├── custom_preset_test.cpp
+│   │       ├── framerate_presets_test.cpp
+│   │       ├── resolution_presets_test.cpp
+│   │       ├── scan_mode_test.cpp
+│   │       ├── sequence_config_test.cpp
+│   │       ├── video_capabilities_test.cpp
+│   │       ├── video_format_test.cpp
+│   │       ├── video_profile_test.cpp
+│   │       ├── video_resolution_test.cpp
+│   │       └── video_system_test.cpp
 │   └── app/
 │       ├── CMakeLists.txt
 │       ├── configuration/
@@ -305,17 +338,23 @@ project, timeline, audio, or effect algorithms.
 ### `src/core/`
 
 Shared foundations used by other modules. The thread-safe logging system, the
-centralized error-handling system, the core value types, the UUID system, and the
-exact timebase system are implemented in the `keymist_core` static library under
+centralized error-handling system, the core value types, the UUID system, the
+exact timebase system, and the frame-rate/video-standards system are implemented
+in the `keymist_core` static library under
 `include/keymist/core/` and `src/`. The value layer provides UUID-backed strong
 identifiers, exact rational and time values, time ranges, Qt-free geometry,
 color, versions, and byte sizes. The `time/` layer provides timebases,
 timestamps, exact frame and sample rates, explicit rounding, project-time
-bridges, frame alignment, and half-open frame ranges. See
+bridges, frame alignment, and half-open frame ranges. The `video/` layer provides
+exact video formats, resolutions, aspect and pixel ratios, scan metadata,
+built-in presets, custom preset identity, sequence settings, source metadata,
+and capability assessment. See
 [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md),
-[Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), and
-[Timebase system](TIMEBASE_SYSTEM.md). Application preferences are not a core
-responsibility; they live in `src/app/configuration/` because they use Qt.
+[Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md),
+[Timebase system](TIMEBASE_SYSTEM.md), and
+[Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md).
+Application preferences are not a core responsibility; they live in
+`src/app/configuration/` because they use Qt.
 
 Core must remain independent of Qt and the UI. Prefer the C++ standard library.
 If a Qt type is unavoidable, isolate it behind a small interface or adapter

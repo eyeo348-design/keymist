@@ -51,5 +51,6 @@ template class StrongId<detail::ClipIdTag>;
 template class StrongId<detail::EffectIdTag>;
 template class StrongId<detail::KeyframeIdTag>;
 template class StrongId<detail::SequenceIdTag>;
+template class StrongId<detail::VideoPresetIdTag>;
 
 } // namespace keymist::core::types

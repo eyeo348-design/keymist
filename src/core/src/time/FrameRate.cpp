@@ -69,6 +69,11 @@ FrameRate FrameRate::rate30()
     return FrameRate(types::Rational::fromInteger(30));
 }
 
+FrameRate FrameRate::rate48()
+{
+    return FrameRate(types::Rational::fromInteger(48));
+}
+
 FrameRate FrameRate::pal50()
 {
     return FrameRate(types::Rational::fromInteger(50));
@@ -82,6 +87,21 @@ FrameRate FrameRate::ntsc59_94()
 FrameRate FrameRate::rate60()
 {
     return FrameRate(types::Rational::fromInteger(60));
+}
+
+FrameRate FrameRate::rate100()
+{
+    return FrameRate(types::Rational::fromInteger(100));
+}
+
+FrameRate FrameRate::ntsc119_88()
+{
+    return FrameRate(types::Rational::fromFraction(120000, 1001).value());
+}
+
+FrameRate FrameRate::rate120()
+{
+    return FrameRate(types::Rational::fromInteger(120));
 }
 
 core::errors::Result<Timebase> FrameRate::frameDuration() const

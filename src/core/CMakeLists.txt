@@ -32,6 +32,15 @@ add_library(keymist_core STATIC
     include/keymist/core/types/Types.h
     include/keymist/core/uuid/Uuid.h
     include/keymist/core/uuid/UuidGenerator.h
+    include/keymist/core/video/AspectRatio.h
+    include/keymist/core/video/ScanMode.h
+    include/keymist/core/video/SequenceConfig.h
+    include/keymist/core/video/VideoCapabilities.h
+    include/keymist/core/video/VideoFormat.h
+    include/keymist/core/video/VideoPreset.h
+    include/keymist/core/video/VideoResolution.h
+    include/keymist/core/video/VideoStandards.h
+    include/keymist/core/video/VideoSystem.h
     src/errors/Error.cpp
     src/errors/ErrorHandler.cpp
     src/logging/LogConfig.cpp
@@ -50,6 +59,15 @@ add_library(keymist_core STATIC
     src/uuid/SecureRandom.h
     src/uuid/Uuid.cpp
     src/uuid/UuidGenerator.cpp
+    src/video/AspectRatio.cpp
+    src/video/ScanMode.cpp
+    src/video/SequenceConfig.cpp
+    src/video/VideoCapabilities.cpp
+    src/video/VideoError.h
+    src/video/VideoFormat.cpp
+    src/video/VideoPreset.cpp
+    src/video/VideoResolution.cpp
+    src/video/VideoStandards.cpp
 )
 
 if(WIN32)

@@ -87,8 +87,13 @@ not a decimal approximation, so 24000/1001, 30000/1001, and 60000/1001 remain
 exact.
 
 Common factories are `film23_976()`, `film24()`, `pal25()`, `ntsc29_97()`,
-`rate30()`, `pal50()`, `ntsc59_94()`, and `rate60()`. `fromFraction()` accepts any
-positive rational rate and rejects zero, negative, or zero-denominator input.
+`rate30()`, `rate48()`, `pal50()`, `ntsc59_94()`, `rate60()`, `rate100()`,
+`ntsc119_88()`, and `rate120()`. `fromFraction()` accepts any positive rational
+rate and rejects zero, negative, or zero-denominator input.
+
+The video standards system reuses this exact type rather than defining a second
+frame-rate representation. See
+[Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md).
 
 `frameDuration()` returns the exact duration of one frame as a `Timebase`. For
 example, 30000/1001 FPS yields 1001/30000 seconds per frame. Frame indices are
@@ -224,6 +229,8 @@ The following are intentionally outside the current system:
 
 - timecode display and parsing, including drop-frame timecode;
 - variable-frame-rate indexing and per-frame rate changes;
+- video format, resolution, scan, preset, and capability metadata (see
+  [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md));
 - timeline data structures, playback engines, audio engines, and scheduling;
 - FFmpeg or other media integration;
 - serialization formats for timestamps, timebases, or frame rates;

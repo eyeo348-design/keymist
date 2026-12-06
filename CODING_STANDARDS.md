@@ -307,7 +307,7 @@ that exist are relevant today:
 
 | Module | Responsibility | May depend on |
 | --- | --- | --- |
-| `core` (`keymist_core`) | Qt-independent foundations: logging, error handling, value types, timebase system, UUID generation | standard library, Threads, platform system libraries |
+| `core` (`keymist_core`) | Qt-independent foundations: logging, error handling, value types, timebase system, frame-rate/video-standards system, UUID generation | standard library, Threads, platform system libraries |
 | `app` (`keymist_lifecycle`, `keymist`) | Composition root, lifecycle, process boundary | core, ui |
 | `ui` (`keymist_ui`) | Qt 6 Widgets interface | core, Qt |
 

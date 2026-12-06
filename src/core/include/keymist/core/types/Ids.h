@@ -42,6 +42,10 @@ struct SequenceIdTag final
 {
 };
 
+struct VideoPresetIdTag final
+{
+};
+
 } // namespace detail
 
 // A type-safe identifier wrapping one RFC 9562 UUID. The Tag parameter makes
@@ -105,6 +109,7 @@ using ClipId = StrongId<detail::ClipIdTag>;
 using EffectId = StrongId<detail::EffectIdTag>;
 using KeyframeId = StrongId<detail::KeyframeIdTag>;
 using SequenceId = StrongId<detail::SequenceIdTag>;
+using VideoPresetId = StrongId<detail::VideoPresetIdTag>;
 
 } // namespace keymist::core::types
 

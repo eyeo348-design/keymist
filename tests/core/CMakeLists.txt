@@ -19,6 +19,17 @@ add_executable(keymist_core_tests
     types/version_test.cpp
     uuid/uuid_generator_test.cpp
     uuid/uuid_test.cpp
+    video/aspect_ratio_test.cpp
+    video/custom_preset_test.cpp
+    video/framerate_presets_test.cpp
+    video/resolution_presets_test.cpp
+    video/scan_mode_test.cpp
+    video/sequence_config_test.cpp
+    video/video_capabilities_test.cpp
+    video/video_format_test.cpp
+    video/video_profile_test.cpp
+    video/video_resolution_test.cpp
+    video/video_system_test.cpp
 )
 
 target_link_libraries(keymist_core_tests PRIVATE

@@ -30,9 +30,13 @@ public:
     [[nodiscard]] static FrameRate pal25();      // 25/1
     [[nodiscard]] static FrameRate ntsc29_97();  // 30000/1001
     [[nodiscard]] static FrameRate rate30();     // 30/1
+    [[nodiscard]] static FrameRate rate48();     // 48/1
     [[nodiscard]] static FrameRate pal50();      // 50/1
     [[nodiscard]] static FrameRate ntsc59_94();  // 60000/1001
     [[nodiscard]] static FrameRate rate60();     // 60/1
+    [[nodiscard]] static FrameRate rate100();    // 100/1
+    [[nodiscard]] static FrameRate ntsc119_88(); // 120000/1001
+    [[nodiscard]] static FrameRate rate120();    // 120/1
 
     [[nodiscard]] constexpr const types::Rational &framesPerSecond() const noexcept
     {

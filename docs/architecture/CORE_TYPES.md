@@ -21,7 +21,7 @@ code should include the specific header it uses.
 
 | Header | Type | Purpose |
 | --- | --- | --- |
-| `Ids.h` | `ProjectId`, `MediaId`, `TrackId`, `ClipId`, `EffectId`, `KeyframeId`, `SequenceId` | Type-safe identifiers wrapping a UUID. |
+| `Ids.h` | `ProjectId`, `MediaId`, `TrackId`, `ClipId`, `EffectId`, `KeyframeId`, `SequenceId`, `VideoPresetId` | Type-safe identifiers wrapping a UUID. |
 | `uuid/Uuid.h` | `Uuid` | 16-byte RFC 9562 UUID value with parsing and formatting. |
 | `uuid/UuidGenerator.h` | `UuidGenerator` | RFC 9562 UUIDv7 and UUIDv4 generation. |
 | `Rational.h` | `Rational` | Exact normalized numerator/denominator value. |
@@ -34,14 +34,19 @@ code should include the specific header it uses.
 
 Generic media timebases, timestamps, frame rates, sample rates, and their
 explicit conversions live in the separate `keymist::core::time` layer. See
-[Timebase system](TIMEBASE_SYSTEM.md). `types::TimeValue` remains the fixed
-project editing-time value.
+[Timebase system](TIMEBASE_SYSTEM.md). Exact video formats, resolutions, aspect
+and pixel ratios, scan metadata, built-in presets, custom preset identity,
+sequence settings, and capability assessment live in the separate
+`keymist::core::video` layer. See
+[Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md).
+`types::TimeValue` remains the fixed project editing-time value.
 
 ## 3. Strong identifiers
 
 `StrongId<Tag>` wraps one 16-byte RFC 9562 UUID, and the `Tag` parameter makes
 each identifier a distinct type. The public aliases are `ProjectId`, `MediaId`,
-`TrackId`, `ClipId`, `EffectId`, `KeyframeId`, and `SequenceId`.
+`TrackId`, `ClipId`, `EffectId`, `KeyframeId`, `SequenceId`, and
+`VideoPresetId`.
 
 - The default value is the Nil UUID, which is reserved as the invalid/default
   state. A default-constructed identifier is invalid.
@@ -396,6 +401,10 @@ with the existing `keymist_core_tests` target. They cover:
 
 The exact timebase system has additional deterministic suites in
 `tests/core/time/`; see [Timebase system](TIMEBASE_SYSTEM.md).
+
+The frame-rate and video-standards system has additional deterministic suites
+in `tests/core/video/`; see
+[Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md).
 
 The tests are headless and do not link Qt. Linux and CI verification are not
 claimed by this document; see the build report for the exact environments that

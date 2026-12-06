@@ -5,8 +5,9 @@ document describes the intended module boundaries for version 0.1.x and
 beyond. Today the repository contains the application shell and lifecycle, the
 Qt Widgets main window and application settings dialog, the application
 configuration service, the `keymist_core` logging, error-handling, core-type,
-UUID, and timebase foundations, and the toolchain check; the design will be
-refined through architecture decision records as modules are implemented.
+UUID, timebase, and frame-rate/video-standards foundations, and the toolchain
+check; the design will be refined through architecture decision records as
+modules are implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -27,7 +28,7 @@ The physical directory layout, header conventions, and dependency rules are in
 | Directory | Responsibility |
 | --- | --- |
 | `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). Application preferences, their INI backend, and the non-visual settings draft are described in [Application configuration](APPLICATION_CONFIGURATION.md). |
-| `src/core` | Shared foundations. The thread-safe logging system, centralized error handling, Qt-independent core value types, the RFC 9562 UUID system, and the exact timebase system are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), and [Timebase system](TIMEBASE_SYSTEM.md). |
+| `src/core` | Shared foundations. The thread-safe logging system, centralized error handling, Qt-independent core value types, the RFC 9562 UUID system, the exact timebase system, and the frame-rate/video-standards system are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), [Timebase system](TIMEBASE_SYSTEM.md), and [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md). |
 | `src/media` | Media probing, decoding, encoding, and FFmpeg integration. |
 | `src/project` | Project model and persistence. |
 | `src/timeline` | Timeline data model, tracks, clips, and editing operations. |

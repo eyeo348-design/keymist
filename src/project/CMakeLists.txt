@@ -1,9 +1,10 @@
 # Keymist project: Qt-independent project data model.
 #
 # The project document owns identity, metadata, settings, sequences, media
-# assets, and bins. It depends only on keymist_core and never on Qt, the UI,
-# decoding, rendering, or audio playback. Serialization is deliberately not part
-# of this target.
+# assets, and bins. It depends on keymist_core for shared value types and on
+# keymist_media for source identity and technical metadata. It never depends on
+# Qt, the UI, decoding, rendering, or audio playback. Serialization is
+# deliberately not part of this target.
 
 add_library(keymist_project STATIC
     include/keymist/project/Clip.h
@@ -37,6 +38,7 @@ target_include_directories(keymist_project PUBLIC
 
 target_link_libraries(keymist_project PUBLIC
     keymist_core
+    keymist_media
     keymist_compile_options
 )
 

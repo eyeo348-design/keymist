@@ -1,8 +1,13 @@
 #pragma once
 
+#include "keymist/core/types/Ids.h"
 #include "keymist/core/types/TimeRange.h"
 #include "keymist/core/types/TimeValue.h"
 #include "keymist/core/types/Version.h"
+#include "keymist/media/MediaCatalog.h"
+#include "keymist/media/MediaLocation.h"
+#include "keymist/media/MediaSource.h"
+#include "keymist/media/MediaTypes.h"
 #include "keymist/project/Clip.h"
 #include "keymist/project/MediaAsset.h"
 #include "keymist/project/MediaBin.h"
@@ -44,6 +49,13 @@ inline core::types::MediaId makeMediaId()
     return id.valueOr(core::types::MediaId{});
 }
 
+inline core::types::MediaSourceId makeMediaSourceId()
+{
+    const auto id = core::types::MediaSourceId::generate();
+    EXPECT_TRUE(id);
+    return id.valueOr(core::types::MediaSourceId{});
+}
+
 inline core::types::MediaBinId makeBinId()
 {
     const auto id = core::types::MediaBinId::generate();
@@ -73,31 +85,67 @@ inline core::video::SequenceConfig makeConfig()
     return core::video::SequenceConfig::defaultConfig();
 }
 
-inline MediaReference makeReference(std::string path = "C:/media/sample.mp4",
-                                    MediaAvailability availability =
-                                        MediaAvailability::Available)
+inline keymist::media::MediaLocation makeLocation(
+    std::string path = "C:/media/sample.mp4",
+    keymist::media::MediaAvailability availability =
+        keymist::media::MediaAvailability::Available)
 {
-    const auto reference = MediaReference::create(
+    const auto location = keymist::media::MediaLocation::create(
         std::filesystem::path(path), std::filesystem::path(path),
         availability);
-    EXPECT_TRUE(reference);
-    return reference.valueOr(MediaReference{});
+    EXPECT_TRUE(location);
+    return location.valueOr(keymist::media::MediaLocation{});
 }
 
-inline MediaAsset makeAsset(
-    core::types::MediaId id, core::types::MediaBinId binId,
-    MediaType type = MediaType::Video,
+inline keymist::media::MediaSource makeMediaSource(
+    core::types::MediaSourceId id,
+    keymist::media::MediaAvailability availability =
+        keymist::media::MediaAvailability::Available,
+    keymist::media::MediaCategory category =
+        keymist::media::MediaCategory::Video,
     std::optional<core::types::TimeValue> duration = std::nullopt,
-    MediaAvailability availability = MediaAvailability::Available)
+    keymist::media::MetadataStatus status =
+        keymist::media::MetadataStatus::Detected,
+    bool withVideoStream = true)
+{
+    keymist::media::MediaSourceInfo info;
+    info.originalFileName = "sample.mp4";
+    info.sourceType = keymist::media::MediaSourceType::LocalFile;
+    info.category = category;
+    info.location = makeLocation("C:/media/sample.mp4", availability);
+    info.duration = duration;
+    info.status = status;
+
+    if (withVideoStream)
+    {
+        keymist::media::MediaStream stream;
+        stream.index = 0;
+        stream.type = keymist::media::StreamType::Video;
+        stream.status = status;
+        info.streams.push_back(stream);
+    }
+
+    const auto source = keymist::media::MediaSource::create(id, info);
+    EXPECT_TRUE(source);
+    return source.valueOr(keymist::media::MediaSource{});
+}
+
+inline void addSource(ProjectDocument &project,
+                      keymist::media::MediaSource source)
+{
+    EXPECT_TRUE(project.mediaCatalog().addSource(std::move(source)));
+}
+
+inline MediaAsset makeAsset(core::types::MediaId id,
+                            core::types::MediaBinId binId,
+                            core::types::MediaSourceId sourceId,
+                            std::string displayName = "Sample")
 {
     MediaAssetInfo info;
-    info.originalFileName = "sample.mp4";
-    info.displayName = "Sample";
-    info.type = type;
-    info.reference = makeReference("C:/media/sample.mp4", availability);
+    info.sourceId = sourceId;
+    info.displayName = std::move(displayName);
     info.binId = binId;
     info.importedAt = wallClock();
-    info.sourceMetadata.duration = duration;
 
     const auto asset = MediaAsset::create(id, info);
     EXPECT_TRUE(asset);

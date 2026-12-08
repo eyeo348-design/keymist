@@ -15,6 +15,7 @@
 # settings and the C++20 requirement.
 
 add_subdirectory(core)
+add_subdirectory(media)
 add_subdirectory(project)
 
 if(KEYMIST_BUILD_APP)

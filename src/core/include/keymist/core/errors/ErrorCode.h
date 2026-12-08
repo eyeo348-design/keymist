@@ -39,6 +39,10 @@ enum class ErrorCode : int
     InvalidProject = 200,
 
     UnsupportedMediaFormat = 300,
+    InvalidMediaSource = 301,
+    InvalidMediaMetadata = 302,
+    UnknownMediaSource = 303,
+    DuplicateMediaSource = 304,
 };
 
 // Stable, human-readable name used in logs and diagnostics. It is not a
@@ -69,6 +73,14 @@ constexpr std::string_view toString(ErrorCode code) noexcept
         return "InvalidProject";
     case ErrorCode::UnsupportedMediaFormat:
         return "UnsupportedMediaFormat";
+    case ErrorCode::InvalidMediaSource:
+        return "InvalidMediaSource";
+    case ErrorCode::InvalidMediaMetadata:
+        return "InvalidMediaMetadata";
+    case ErrorCode::UnknownMediaSource:
+        return "UnknownMediaSource";
+    case ErrorCode::DuplicateMediaSource:
+        return "DuplicateMediaSource";
     }
 
     return "UnknownErrorCode";
@@ -91,6 +103,10 @@ constexpr bool isKnownErrorCode(ErrorCode code) noexcept
     case ErrorCode::FileWriteFailed:
     case ErrorCode::InvalidProject:
     case ErrorCode::UnsupportedMediaFormat:
+    case ErrorCode::InvalidMediaSource:
+    case ErrorCode::InvalidMediaMetadata:
+    case ErrorCode::UnknownMediaSource:
+    case ErrorCode::DuplicateMediaSource:
         return true;
     }
 

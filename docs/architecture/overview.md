@@ -6,9 +6,9 @@ beyond. Today the repository contains the application shell and lifecycle, the
 Qt Widgets main window and application settings dialog, the application
 configuration service, the `keymist_core` logging, error-handling, core-type,
 UUID, timebase, and frame-rate/video-standards foundations, the Qt-independent
-in-memory `keymist_project` domain model, and the toolchain check; the design
-will be refined through architecture decision records as modules are
-implemented.
+in-memory `keymist_project` domain model, the Qt-independent `keymist_media`
+source and metadata model, and the toolchain check; the design will be refined
+through architecture decision records as modules are implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -30,8 +30,8 @@ The physical directory layout, header conventions, and dependency rules are in
 | --- | --- |
 | `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). Application preferences, their INI backend, and the non-visual settings draft are described in [Application configuration](APPLICATION_CONFIGURATION.md). |
 | `src/core` | Shared foundations. The thread-safe logging system, centralized error handling, Qt-independent core value types, the RFC 9562 UUID system, the exact timebase system, and the frame-rate/video-standards system are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), [Timebase system](TIMEBASE_SYSTEM.md), and [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md). |
-| `src/media` | Media probing, decoding, encoding, and FFmpeg integration. |
-| `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, media assets, bins, and validation. Qt-free and filesystem-free. Serialization and persistence are future work. See [Project data model](PROJECT_DATA_MODEL.md). |
+| `src/media` | Qt-independent media source and technical metadata model: stable source identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, and validation. It does not probe, decode, play, render, or serialize. See [Media data model](MEDIA_DATA_MODEL.md). |
+| `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, media assets, bins, and validation. Qt-free and filesystem-free. Project media assets reference `keymist_media` sources by identity. Serialization and persistence are future work. See [Project data model](PROJECT_DATA_MODEL.md). |
 | `src/timeline` | Timeline data model, tracks, clips, and editing operations. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
 | `src/audio` | Audio mixing, sample conversion, and monitoring. |
@@ -43,8 +43,8 @@ The physical directory layout, header conventions, and dependency rules are in
 app           -> ui, configuration, project, media, timeline, audio, effects, core
 ui            -> configuration, core (and later model modules through public headers)
 configuration -> core
-project       -> core
-media    -> core
+project       -> media, core
+media         -> core
 timeline -> core
 audio    -> core
 effects  -> core
@@ -54,7 +54,10 @@ core     -> C++ standard library only
 - `core` has no dependencies on other Keymist modules and does not depend on Qt
   or the UI.
 - `media` owns all FFmpeg usage so the rest of the codebase is shielded from
-  its C API and version differences.
+  its C API and version differences. The current media model does not link or
+  call FFmpeg; that is a future probing/decoding layer.
+- `project` depends on `media` for source identity and availability, and on
+  `core` for shared value types. `media` never depends on `project`.
 - `timeline`, `effects`, and `audio` operate on data models, not widgets.
 - `ui` may depend on `configuration` and the model modules; model modules and
   `configuration` never depend on `ui`.

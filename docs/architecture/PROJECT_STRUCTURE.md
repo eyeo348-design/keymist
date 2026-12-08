@@ -182,7 +182,34 @@ Keymist/
 │   │       ├── ProjectValidation.cpp
 │   │       ├── Sequence.cpp
 │   │       └── Track.cpp
-│   ├── media/.gitkeep
+│   ├── media/
+│   │   ├── CMakeLists.txt
+│   │   ├── include/
+│   │   │   └── keymist/
+│   │   │       └── media/
+│   │   │           ├── AudioStreamMetadata.h
+│   │   │           ├── ColorMetadata.h
+│   │   │           ├── ImageMetadata.h
+│   │   │           ├── MediaCatalog.h
+│   │   │           ├── MediaFormat.h
+│   │   │           ├── MediaLocation.h
+│   │   │           ├── MediaSource.h
+│   │   │           ├── MediaStream.h
+│   │   │           ├── MediaTypes.h
+│   │   │           ├── MediaValidation.h
+│   │   │           └── VideoStreamMetadata.h
+│   │   └── src/
+│   │       ├── AudioStreamMetadata.cpp
+│   │       ├── ImageMetadata.cpp
+│   │       ├── MediaCatalog.cpp
+│   │       ├── MediaError.h
+│   │       ├── MediaFormat.cpp
+│   │       ├── MediaLocation.cpp
+│   │       ├── MediaSource.cpp
+│   │       ├── MediaStream.cpp
+│   │       ├── MediaTypes.cpp
+│   │       ├── MediaValidation.cpp
+│   │       └── VideoStreamMetadata.cpp
 │   ├── timeline/.gitkeep
 │   ├── audio/.gitkeep
 │   └── effects/.gitkeep
@@ -240,6 +267,13 @@ Keymist/
 │   │       ├── video_profile_test.cpp
 │   │       ├── video_resolution_test.cpp
 │   │       └── video_system_test.cpp
+│   ├── media/
+│   │   ├── CMakeLists.txt
+│   │   ├── MediaTestSupport.h
+│   │   ├── media_catalog_test.cpp
+│   │   ├── media_source_test.cpp
+│   │   ├── media_types_test.cpp
+│   │   └── media_validation_test.cpp
 │   ├── app/
 │       ├── CMakeLists.txt
 │       ├── configuration/
@@ -268,6 +302,7 @@ Keymist/
 │   │   ├── ERROR_HANDLING.md
 │   │   ├── FRAME_RATE_AND_VIDEO_STANDARDS.md
 │   │   ├── LOGGING_SYSTEM.md
+│   │   ├── MEDIA_DATA_MODEL.md
 │   │   ├── PROJECT_DATA_MODEL.md
 │   │   ├── PROJECT_STRUCTURE.md
 │   │   ├── TIMEBASE_SYSTEM.md
@@ -521,12 +556,12 @@ The intended dependency direction is:
 app           -> ui, configuration, project, media, timeline, audio, effects, core
 ui            -> configuration, core (and later model modules through public headers)
 configuration -> core
-project       -> core
-media    -> core
-timeline -> core
-audio    -> core
-effects  -> core
-core     -> C++ standard library only
+project       -> media, core
+media         -> core
+timeline      -> core
+audio         -> core
+effects       -> core
+core          -> C++ standard library only
 ```
 
 The arrows are a starting point, not a commitment to every future edge. The
@@ -539,10 +574,13 @@ stable rules are:
   through their public headers. Model modules and `configuration` must never
   depend on `ui`.
 - `media`, `project`, `timeline`, `audio`, and `effects` depend on `core` where
-  necessary. Cross-model dependencies are added only when they are justified,
-  documented, and acyclic.
-- `media` owns FFmpeg usage. Other modules use media abstractions instead of
-  calling FFmpeg directly.
+  necessary. `project` also depends on `media` because a project media asset
+  references a media source by identity. `media` never depends on `project`.
+  Cross-model dependencies are added only when they are justified, documented,
+  and acyclic.
+- `media` owns FFmpeg usage. The current media model does not call FFmpeg; that
+  is a future probing and decoding layer. Other modules use media abstractions
+  instead of calling FFmpeg directly.
 - `timeline`, `audio`, and `effects` operate on data and interfaces, not
   widgets.
 - Do not introduce circular dependencies. If two modules need each other,
@@ -577,13 +615,15 @@ The current targets are:
 | Target | Kind | Purpose |
 | --- | --- | --- |
 | `keymist_core` | Static library | Qt-independent foundations: logging, error handling, core value types, timebase, video standards, and UUID generation. |
-| `keymist_project` | Static library | Qt-independent in-memory project model: document ownership, sequences, tracks, clips, media assets, bins, and validation. |
+| `keymist_media` | Static library | Qt-independent media source and technical metadata model: identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, catalog, and validation. No probing, decoding, playback, or serialization. |
+| `keymist_project` | Static library | Qt-independent in-memory project model: document ownership, sequences, tracks, clips, media assets referencing `MediaSourceId`, bins, and validation. |
 | `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, and cleanup stack. |
 | `keymist_configuration` | Static library | Qt Core application settings service, INI persistence backend, and non-visual settings draft model. |
 | `keymist_ui` | Static library | Qt Widgets interface: main window and application settings dialog. |
 | `keymist` | Executable | Application entry point and composition root. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
 | `keymist_core_tests` | Executable | GoogleTest suites for logging, error handling, core types, time, video, and UUID, discovered as individual CTest entries. |
+| `keymist_media_tests` | Executable | GoogleTest suites for the media source and metadata model, discovered as individual CTest entries. |
 | `keymist_project_tests` | Executable | GoogleTest suites for the project model and validation, discovered as individual CTest entries. |
 | `keymist_app_tests` | Executable | GoogleTest suites for the application lifecycle, discovered as individual CTest entries. |
 | `keymist_configuration_tests` | Executable | Headless GoogleTest suite for application settings, discovered as individual CTest entries. |

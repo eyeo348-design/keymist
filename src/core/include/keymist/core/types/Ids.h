@@ -22,6 +22,10 @@ struct MediaIdTag final
 {
 };
 
+struct MediaSourceIdTag final
+{
+};
+
 struct TrackIdTag final
 {
 };
@@ -108,6 +112,7 @@ private:
 
 using ProjectId = StrongId<detail::ProjectIdTag>;
 using MediaId = StrongId<detail::MediaIdTag>;
+using MediaSourceId = StrongId<detail::MediaSourceIdTag>;
 using TrackId = StrongId<detail::TrackIdTag>;
 using ClipId = StrongId<detail::ClipIdTag>;
 using EffectId = StrongId<detail::EffectIdTag>;

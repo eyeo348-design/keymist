@@ -1,5 +1,7 @@
 #include "keymist/project/ProjectValidation.h"
 
+#include "keymist/media/MediaTypes.h"
+
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -23,7 +25,44 @@ void addIssue(ValidationReport &report, ValidationSeverity severity,
                                std::move(objectId), std::move(context)});
 }
 
+void validateMediaCatalog(const keymist::media::MediaCatalog &catalog,
+                          ValidationReport &report)
+{
+    const auto &sources = catalog.sources();
+
+    for (std::size_t index = 0; index < sources.size(); ++index)
+    {
+        const keymist::media::MediaSource &source = sources[index];
+
+        if (!source.isValid())
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::InvalidMediaSource,
+                     "media source violates its invariants",
+                     idText(source.id()), "media catalog");
+        }
+
+        for (std::size_t other = index + 1; other < sources.size(); ++other)
+        {
+            if (source.id() == sources[other].id())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::DuplicateMediaSourceId,
+                         "duplicate media source identity", idText(source.id()),
+                         "media catalog");
+            }
+        }
+    }
+}
+
+const keymist::media::MediaSource *findSourceForAsset(
+    const MediaAsset &asset, const keymist::media::MediaCatalog &catalog)
+{
+    return catalog.findSource(asset.sourceId());
+}
+
 void validateMediaLibrary(const MediaLibrary &library,
+                          const keymist::media::MediaCatalog &catalog,
                           ValidationReport &report)
 {
     const auto &bins = library.bins();
@@ -155,25 +194,59 @@ void validateMediaLibrary(const MediaLibrary &library,
                      idText(asset.id()));
         }
 
-        if (asset.reference().isMissing())
+        const keymist::media::MediaSource *source =
+            findSourceForAsset(asset, catalog);
+
+        if (source == nullptr)
         {
-            addIssue(report, ValidationSeverity::Warning,
-                     ValidationCode::MediaFileMissing,
-                     "media file is marked missing; the asset is preserved",
+            addIssue(report, ValidationSeverity::Fatal,
+                     ValidationCode::UnknownMediaSourceReference,
+                     "media asset references a source that does not exist in "
+                     "this project",
+                     idText(asset.id()));
+            continue;
+        }
+
+        if (!source->isValid())
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::InvalidMediaSource,
+                     "media asset references an invalid media source",
                      idText(asset.id()));
         }
 
-        if (asset.sourceMetadata().hasUnknownMetadata())
+        const keymist::media::MediaAvailability availability =
+            source->location().availability();
+
+        if (availability == keymist::media::MediaAvailability::Missing)
+        {
+            addIssue(report, ValidationSeverity::Warning,
+                     ValidationCode::MediaFileMissing,
+                     "media file is marked missing; the asset and source are "
+                     "preserved",
+                     idText(asset.id()));
+        }
+        else if (keymist::media::requiresMediaAttention(availability))
+        {
+            addIssue(report, ValidationSeverity::Warning,
+                     ValidationCode::MediaFileUnavailable,
+                     "media file is unavailable; the asset and source are "
+                     "preserved",
+                     idText(asset.id()));
+        }
+
+        if (source->status() != keymist::media::MetadataStatus::Detected)
         {
             addIssue(report, ValidationSeverity::Warning,
                      ValidationCode::UnknownMediaMetadata,
-                     "source metadata is unknown; no values are assumed",
+                     "source metadata is incomplete; no values are assumed",
                      idText(asset.id()));
         }
     }
 }
 
 void validateClip(const Clip &clip, const MediaLibrary &library,
+                  const keymist::media::MediaCatalog &catalog,
                   const std::string &trackContext, ValidationReport &report)
 {
     if (!clip.isValid())
@@ -195,7 +268,19 @@ void validateClip(const Clip &clip, const MediaLibrary &library,
         return;
     }
 
-    const auto &duration = asset->sourceMetadata().duration;
+    const keymist::media::MediaSource *source =
+        catalog.findSource(asset->sourceId());
+
+    if (source == nullptr)
+    {
+        addIssue(report, ValidationSeverity::Fatal,
+                 ValidationCode::UnknownMediaSourceReference,
+                 "clip references an asset whose media source is missing",
+                 idText(clip.id()), trackContext);
+        return;
+    }
+
+    const auto &duration = source->duration();
 
     if (duration.has_value() && clip.sourceRange().end() > *duration)
     {
@@ -207,13 +292,14 @@ void validateClip(const Clip &clip, const MediaLibrary &library,
 }
 
 void validateClips(const Track &track, const MediaLibrary &library,
+                   const keymist::media::MediaCatalog &catalog,
                    const std::string &trackContext, ValidationReport &report)
 {
     const auto &clips = track.clips();
 
     for (std::size_t index = 0; index < clips.size(); ++index)
     {
-        validateClip(clips[index], library, trackContext, report);
+        validateClip(clips[index], library, catalog, trackContext, report);
 
         for (std::size_t other = index + 1; other < clips.size(); ++other)
         {
@@ -271,6 +357,7 @@ void validateSequences(const ProjectDocument &project,
                        ValidationReport &report)
 {
     const auto &library = project.mediaLibrary();
+    const auto &catalog = project.mediaCatalog();
     const auto &sequences = project.sequences();
 
     for (std::size_t sequenceIndex = 0; sequenceIndex < sequences.size();
@@ -353,7 +440,7 @@ void validateSequences(const ProjectDocument &project,
                 }
             }
 
-            validateClips(track, library, trackContext, report);
+            validateClips(track, library, catalog, trackContext, report);
         }
     }
 }
@@ -407,7 +494,8 @@ ValidationReport validateProject(const ProjectDocument &project)
                  "project settings violate their invariants");
     }
 
-    validateMediaLibrary(project.mediaLibrary(), report);
+    validateMediaCatalog(project.mediaCatalog(), report);
+    validateMediaLibrary(project.mediaLibrary(), project.mediaCatalog(), report);
     validateSequences(project, report);
 
     return report;

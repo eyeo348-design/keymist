@@ -61,14 +61,17 @@ redefining them.
 ## 4. Ownership model and object graph
 
 A `ProjectDocument` owns everything in the project. Sequences own their tracks;
-tracks own their clips; the media library owns bins and media assets. Media
-assets reference source files but do not own or copy their contents.
+tracks own their clips; the media library owns bins and media assets. The
+document also owns a `MediaCatalog` of media sources. A project media asset
+references a source by `MediaSourceId`; it does not own or copy the source's
+technical metadata.
 
 ```mermaid
 classDiagram
     ProjectDocument *-- ProjectMetadata
     ProjectDocument *-- ProjectSettings
     ProjectDocument *-- MediaLibrary
+    ProjectDocument *-- MediaCatalog
     ProjectDocument *-- Sequence
 
     Sequence *-- Track
@@ -76,9 +79,13 @@ classDiagram
 
     MediaLibrary *-- MediaBin
     MediaLibrary *-- MediaAsset
+    MediaCatalog *-- MediaSource
+
+    MediaSource *-- MediaStream
 
     Clip --> MediaAsset : references by MediaId
     MediaAsset --> MediaBin : belongs to one bin
+    MediaAsset --> MediaSource : references by MediaSourceId
     MediaBin --> MediaBin : optional parent
 
     ProjectDocument --> ProjectId
@@ -87,18 +94,21 @@ classDiagram
     Clip --> ClipId
     MediaAsset --> MediaId
     MediaBin --> MediaBinId
+    MediaSource --> MediaSourceId
 ```
 
 `Clip` references `MediaAsset` by `MediaId`, not by pointer. `MediaAsset`
-references its bin by `MediaBinId`. `MediaBin` stores an optional parent link.
-These references are values, so copying a document or moving a vector does not
-invalidate them.
+references its bin by `MediaBinId` and its technical media source by
+`MediaSourceId`. `MediaBin` stores an optional parent link. These references are
+values, so copying a document or moving a vector does not invalidate them.
 
 There are no raw owning pointers, no cycles through ownership, no global
 singletons, and no `shared_ptr` in the model. A clip referring to a sequence
 from another project is therefore not a valid cross-link: the identifier is
 checked against the owning document's media library during validation, and an
-unknown identifier is reported as a dangling reference.
+unknown identifier is reported as a dangling reference. An asset whose
+`MediaSourceId` is absent from the project's media catalog is likewise reported
+as a dangling `UnknownMediaSourceReference`.
 
 ## 5. Stable identity
 
@@ -113,14 +123,17 @@ Every project-owned object has an RFC 9562 UUID-backed strong identifier from
 | Clip | `ClipId` |
 | Media asset | `MediaId` |
 | Media bin | `MediaBinId` |
+| Media source | `MediaSourceId` (owned by the media module, stored in `MediaCatalog`) |
 
-A `MediaBinId` was added to the existing identifier set for this module. All
-other identifiers already existed and are reused unchanged.
+A `MediaBinId` was added to the existing project identifier set for this module.
+`MediaSourceId` is a shared core identifier added for the media model. All other
+identifiers already existed and are reused unchanged.
 
 Identities are generated when an object is created and are never derived from a
 filename, display name, bin path, track order, or vector position. Renaming a
 project, sequence, track, asset, or bin preserves identity. Moving an asset
-between bins or relinking it to a different file path preserves `MediaId`.
+between bins preserves `MediaId`. Relinking or moving a media source preserves
+`MediaSourceId`; `MediaId` remains the project asset's own identity.
 
 Display names are labels. Duplicate names are allowed. A nil identifier is the
 invalid state and is rejected by factories.
@@ -135,17 +148,20 @@ ProjectMetadata metadata;
 ProjectSettings settings;
 std::vector<Sequence> sequences;
 MediaLibrary mediaLibrary;
+keymist::media::MediaCatalog mediaCatalog;
 ```
 
 It provides:
 
 - `createEmpty()` for a new project with a generated identity, default metadata,
-  default settings, and an empty root media bin.
-- `create()` for explicit identity, metadata, and settings, used by tests and
-  future loaders.
+  default settings, an empty root media bin, and an empty media catalog.
+- `create()` for explicit identity, metadata, settings, and an optional media
+  catalog, used by tests and future loaders.
 - `addSequence()`, `removeSequence()`, and `findSequence()`.
 - `setMetadata()` and `setSettings()`.
 - Access to the media library for bin and asset operations.
+- Access to the media catalog for source lookup, relinking, availability, and
+  metadata updates.
 
 The document stores no active or selected sequence. That is an application/UI
 concern and must not leak into the domain model.
@@ -261,52 +277,58 @@ Important distinctions:
 an empty source range, and a negative source-range start. `setSourceRange()`
 performs the same range checks. The model does not guess a source duration.
 
-## 12. Media assets and source metadata
+## 12. Media assets and source references
 
-A `MediaAsset` is a reference to an original file:
+A `MediaAsset` is the project's logical relationship with a media source:
 
-- Stable `MediaId`.
-- Original filename and display name.
-- Broad media type: video, audio, image, or other.
-- `MediaReference` with original path, current path, and availability.
+- Stable `MediaId` for the asset itself.
 - Owning `MediaBinId`.
+- `MediaSourceId` referencing a source in the project's `MediaCatalog`.
+- Project display name.
 - Import wall-clock time.
-- Optional file size.
-- `MediaSourceMetadata`.
 
-`MediaSourceMetadata` stores only what is known:
+The asset does not store the original filename, paths, availability, duration,
+format, codecs, streams, resolution, frame rate, sample rate, channel layout, or
+image metadata. Those are authoritative properties of
+`keymist::media::MediaSource` and are reached through
+`project.mediaCatalog().findSource(asset.sourceId())`.
 
-- Optional duration.
-- Optional `video::SourceVideoInfo` (format and frame-rate mode).
-- Optional audio sample rate.
-- Optional audio channel count.
-
-Missing optional values mean "not known yet", never zero. Source metadata stays
-separate from `video::SequenceConfig`; importing a 60 fps source into a 30 fps
-sequence does not rewrite either value.
+This separation prevents the project model from growing a second, partial media
+model. A project display name may differ from the source's original filename and
+from the file's current path. Source metadata stays separate from
+`video::SequenceConfig`; importing a 60 fps source into a 30 fps sequence does
+not rewrite either value.
 
 The project does not duplicate media contents. Removing an asset removes only
-the project reference and never deletes the source file.
+the project reference and never deletes the media source record or the source
+file.
 
 ## 13. Media availability and relinking preparation
 
-`MediaAvailability` is explicit metadata:
+Availability belongs to the media source, not to the project asset.
+`keymist::media::MediaAvailability` is explicit metadata:
 
 | Value | Meaning |
 | --- | --- |
 | `Unknown` | No availability decision has been made. |
-| `Available` | The current path is expected to be usable. |
-| `Missing` | The source is known to be unavailable. |
+| `Unverified` | A path is known but has not been inspected, including after relink. |
+| `Available` | The source is known to be usable. |
+| `Missing` | The source is known to be absent. |
+| `Offline` | The source is on unavailable storage. |
+| `Unreadable` | The source exists but cannot be read. |
+| `Unsupported` | The format is unsupported by the application. |
 
-The model never checks the filesystem. A missing file does not delete the asset
-and does not invalidate unrelated clips, bins, or sequences. Validation reports
-`MediaFileMissing` as a warning.
+The model never checks the filesystem. A missing file does not delete the asset,
+the source record, or unrelated clips, bins, or sequences. Project validation
+reports `MediaFileMissing` as a warning. Other attention states are reported as
+`MediaFileUnavailable`.
 
-`MediaReference::relinked()` and `MediaAsset::relinked()` update the current path
-and mark the asset available while preserving the original path and `MediaId`.
-`MediaLibrary::relinkAsset()` applies that operation to an owned asset. This is
-preparation for a future relinking workflow; no relinking UI, search, or file
-scanning exists.
+`MediaCatalog::relinkSource()` and `MediaSource::relinked()` update the source's
+current path, preserve the original path, source identity, and detected metadata,
+and set availability to `Unverified`. `MediaCatalog::setSourceAvailability()`
+changes availability without touching the path. `MediaLibrary` no longer owns
+relinking or availability operations. This is preparation for a future
+relinking workflow; no relinking UI, search, or file scanning exists.
 
 ## 14. Media bins and folder hierarchy
 
@@ -322,8 +344,9 @@ Operations:
   assets.
 - `moveBin()` rejects missing parents and moves that would make a bin its own
   ancestor.
-- `addAsset()`, `removeAsset()`, `renameAsset()`, `moveAsset()`,
-  `relinkAsset()`, and `setAssetAvailability()`.
+- `addAsset()`, `removeAsset()`, `renameAsset()`, and `moveAsset()`.
+  Relinking and availability are `MediaCatalog` operations on the referenced
+  source, not `MediaLibrary` operations.
 
 Keymist 0.1 uses single-bin membership. Multi-bin membership would complicate
 ownership and deletion for no current requirement.
@@ -337,9 +360,9 @@ Findings have one of three severities:
 
 | Severity | Meaning | Examples |
 | --- | --- | --- |
-| `Fatal` | The object graph is structurally broken and cannot be trusted. | Duplicate identities, missing root bin, bin cycle, dangling media reference, asset in an unknown bin |
-| `Error` | An object or value violates its own invariants. | Invalid metadata, invalid sequence/track/clip, duplicate track order, source range beyond known duration |
-| `Warning` | Recoverable information; structure remains valid. | Missing media file, unknown source metadata, overlapping clips |
+| `Fatal` | The object graph is structurally broken and cannot be trusted. | Duplicate identities, missing root bin, bin cycle, dangling media or source reference, asset in an unknown bin |
+| `Error` | An object or value violates its own invariants. | Invalid metadata, invalid sequence/track/clip, invalid media source, duplicate track order, source range beyond known duration |
+| `Warning` | Recoverable information; structure remains valid. | Missing or unavailable media, unknown source metadata, overlapping clips |
 
 `ValidationReport::isValid()` is true when there are no fatal or error findings.
 Warnings do not make a project invalid.
@@ -348,16 +371,20 @@ The checks cover:
 
 - Project identity, metadata, and settings.
 - Duplicate sequence, track, clip, media asset, and bin identities.
+- Duplicate media source identities in the project catalog.
 - Bin root count, missing parents, and hierarchy cycles.
 - Asset bin membership.
-- Clip media references and known-duration bounds.
+- Asset `MediaSourceId` references and media source validity.
+- Clip media references, known-duration bounds, and the referenced source.
 - Duplicate track ordering within a type.
 - Overlapping clips on a track.
-- Missing media and unknown metadata.
+- Missing or unavailable media and incomplete metadata.
 
 Validation is deterministic and independent of the filesystem, clock, network,
 and GPU. A clip that references media from another project is reported as
 `UnknownMediaReference`, because only the owning document's library is in scope.
+An asset whose source is not in the project catalog is reported as
+`UnknownMediaSourceReference`.
 
 ## 16. Error handling
 
@@ -393,12 +420,16 @@ do the work off-thread, and return a value to the owning thread for insertion.
 
 Media analysis is not implemented. When it is added, the intended boundary is:
 
-1. The editing thread copies the file path and any needed identifiers into a
-   work request.
-2. A background worker probes the file without holding project pointers.
-3. The worker returns a result value.
-4. The owning thread validates the result and applies it to the asset through an
-   explicit update, preserving `MediaId`.
+1. The editing thread copies the source identity, current path, and any existing
+   metadata needed for comparison into a work request.
+2. A background worker probes the file without holding project or catalog
+   pointers.
+3. The worker produces a `keymist::media::MediaSourceUpdate` containing only the
+   properties it actually established.
+4. The owning thread applies the update through
+   `MediaCatalog::updateSource()`, preserving `MediaSourceId` and the project
+   asset's `MediaId`. Availability is updated separately through
+   `MediaCatalog::setSourceAvailability()`.
 
 The domain does not start threads, own a thread pool, or expose futures. A future
 module can use the existing logging and error systems to report failures.
@@ -416,9 +447,9 @@ The model is designed to be serializable later without changing identities:
 - `kProjectFormatVersion` is available for a future loader.
 
 A future loader must construct values through the existing factories or an
-explicit load path and must preserve `MediaId` when relinking. It must not turn
-missing optional metadata into invented values. A future writer must not use
-display names as identities.
+explicit load path and must preserve `MediaId` and `MediaSourceId` when
+relinking. It must not turn missing optional metadata into invented values. A
+future writer must not use display names as identities.
 
 ## 20. Testing and verification
 
@@ -430,12 +461,16 @@ The suites cover:
 
 - Name validation and enum string forms.
 - Metadata creation and update rules.
-- Media references, assets, relinking, availability, and identity preservation.
+- Media assets, source references, bin membership, and identity preservation.
 - Bins, nesting, cycle rejection, and non-empty removal.
 - Tracks, clip ownership, ordering, duplicate rejection, and state changes.
 - Sequences and project document creation, lookup, and removal rules.
-- Validation severities, missing media, unknown metadata, dangling references,
-  source-range bounds, overlap warnings, and non-mutation.
+- Validation severities, missing media, unknown metadata, dangling media and
+  source references, source-range bounds, overlap warnings, and non-mutation.
+
+Media source, catalog, and metadata behavior is tested separately in
+`tests/media/` (`keymist_media_tests`). Those tests do not link the project
+model or Qt.
 
 Build and test commands are documented in `BUILDING.md`. Local Windows/MSVC
 Debug and Release builds and CTest runs are the current verification path.

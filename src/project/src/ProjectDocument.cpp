@@ -10,15 +10,19 @@ namespace keymist::project
 ProjectDocument::ProjectDocument(core::types::ProjectId id,
                                  ProjectMetadata metadata,
                                  ProjectSettings settings,
-                                 MediaLibrary mediaLibrary)
+                                 MediaLibrary mediaLibrary,
+                                 keymist::media::MediaCatalog mediaCatalog)
     : id_(id), metadata_(std::move(metadata)),
-      settings_(std::move(settings)), mediaLibrary_(std::move(mediaLibrary))
+      settings_(std::move(settings)), mediaLibrary_(std::move(mediaLibrary)),
+      mediaCatalog_(std::move(mediaCatalog))
 {
 }
 
 core::errors::Result<ProjectDocument>
 ProjectDocument::create(core::types::ProjectId id, ProjectMetadata metadata,
-                        ProjectSettings settings, std::string rootBinName)
+                        ProjectSettings settings,
+                        keymist::media::MediaCatalog mediaCatalog,
+                        std::string rootBinName)
 {
     if (!id.isValid())
     {
@@ -44,6 +48,14 @@ ProjectDocument::create(core::types::ProjectId id, ProjectMetadata metadata,
                                  "project settings must be valid"));
     }
 
+    if (!mediaCatalog.isValid())
+    {
+        return core::errors::Result<ProjectDocument>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid project",
+                                 "media catalog must be valid"));
+    }
+
     const auto library = MediaLibrary::create(std::move(rootBinName));
 
     if (!library)
@@ -54,11 +66,12 @@ ProjectDocument::create(core::types::ProjectId id, ProjectMetadata metadata,
 
     return core::errors::Result<ProjectDocument>::success(
         ProjectDocument(id, std::move(metadata), std::move(settings),
-                        library.value()));
+                        library.value(), std::move(mediaCatalog)));
 }
 
 core::errors::Result<ProjectDocument>
 ProjectDocument::create(ProjectMetadata metadata, ProjectSettings settings,
+                        keymist::media::MediaCatalog mediaCatalog,
                         std::string rootBinName)
 {
     const auto id = core::types::ProjectId::generate();
@@ -70,7 +83,7 @@ ProjectDocument::create(ProjectMetadata metadata, ProjectSettings settings,
     }
 
     return create(id.value(), std::move(metadata), std::move(settings),
-                  std::move(rootBinName));
+                  std::move(mediaCatalog), std::move(rootBinName));
 }
 
 core::errors::Result<ProjectDocument>
@@ -96,13 +109,14 @@ ProjectDocument::createEmpty(std::string name, WallClockTime createdAt,
             settings.error().withContext("creating project"));
     }
 
-    return create(metadata.value(), settings.value(), std::move(rootBinName));
+    return create(metadata.value(), settings.value(), keymist::media::MediaCatalog{},
+                  std::move(rootBinName));
 }
 
 bool ProjectDocument::isValid() const noexcept
 {
     if (!id_.isValid() || !metadata_.isValid() || !settings_.isValid() ||
-        !mediaLibrary_.isValid())
+        !mediaLibrary_.isValid() || !mediaCatalog_.isValid())
     {
         return false;
     }

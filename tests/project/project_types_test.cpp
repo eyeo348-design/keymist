@@ -12,13 +12,9 @@ namespace
 
 using keymist::core::errors::ErrorCode;
 using keymist::core::types::MediaBinId;
-using keymist::project::isKnownMediaAvailability;
-using keymist::project::isKnownMediaType;
 using keymist::project::isKnownTrackType;
 using keymist::project::isValidObjectName;
 using keymist::project::kMaxObjectNameLength;
-using keymist::project::MediaAvailability;
-using keymist::project::MediaType;
 using keymist::project::toString;
 using keymist::project::TrackType;
 using keymist::project::validateObjectName;
@@ -61,30 +57,12 @@ TEST(ProjectTypes, ReportsInvalidNameAsInvalidArgument)
 
 TEST(ProjectTypes, StringFormsCoverEveryKnownValue)
 {
-    EXPECT_EQ(toString(MediaType::Video), "Video");
-    EXPECT_EQ(toString(MediaType::Audio), "Audio");
-    EXPECT_EQ(toString(MediaType::Image), "Image");
-    EXPECT_EQ(toString(MediaType::Other), "Other");
-
-    EXPECT_EQ(toString(MediaAvailability::Unknown), "Unknown");
-    EXPECT_EQ(toString(MediaAvailability::Available), "Available");
-    EXPECT_EQ(toString(MediaAvailability::Missing), "Missing");
-
     EXPECT_EQ(toString(TrackType::Video), "Video");
     EXPECT_EQ(toString(TrackType::Audio), "Audio");
 }
 
 TEST(ProjectTypes, EnumPredicatesAcceptKnownValues)
 {
-    EXPECT_TRUE(isKnownMediaType(MediaType::Video));
-    EXPECT_TRUE(isKnownMediaType(MediaType::Audio));
-    EXPECT_TRUE(isKnownMediaType(MediaType::Image));
-    EXPECT_TRUE(isKnownMediaType(MediaType::Other));
-
-    EXPECT_TRUE(isKnownMediaAvailability(MediaAvailability::Unknown));
-    EXPECT_TRUE(isKnownMediaAvailability(MediaAvailability::Available));
-    EXPECT_TRUE(isKnownMediaAvailability(MediaAvailability::Missing));
-
     EXPECT_TRUE(isKnownTrackType(TrackType::Video));
     EXPECT_TRUE(isKnownTrackType(TrackType::Audio));
 }

@@ -65,8 +65,12 @@ enum class ValidationCode : int
     UnknownParentBin,
     BinHierarchyCycle,
     AssetInUnknownBin,
+    UnknownMediaSourceReference,
+    InvalidMediaSource,
+    DuplicateMediaSourceId,
     UnknownMediaReference,
     MediaFileMissing,
+    MediaFileUnavailable,
     UnknownMediaMetadata,
     SourceRangeExceedsDuration,
     OverlappingClips,
@@ -118,10 +122,18 @@ constexpr std::string_view toString(ValidationCode code) noexcept
         return "BinHierarchyCycle";
     case ValidationCode::AssetInUnknownBin:
         return "AssetInUnknownBin";
+    case ValidationCode::UnknownMediaSourceReference:
+        return "UnknownMediaSourceReference";
+    case ValidationCode::InvalidMediaSource:
+        return "InvalidMediaSource";
+    case ValidationCode::DuplicateMediaSourceId:
+        return "DuplicateMediaSourceId";
     case ValidationCode::UnknownMediaReference:
         return "UnknownMediaReference";
     case ValidationCode::MediaFileMissing:
         return "MediaFileMissing";
+    case ValidationCode::MediaFileUnavailable:
+        return "MediaFileUnavailable";
     case ValidationCode::UnknownMediaMetadata:
         return "UnknownMediaMetadata";
     case ValidationCode::SourceRangeExceedsDuration:

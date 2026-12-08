@@ -46,6 +46,7 @@ core::errors::Result<StrongId<Tag>> StrongId<Tag>::generate()
 
 template class StrongId<detail::ProjectIdTag>;
 template class StrongId<detail::MediaIdTag>;
+template class StrongId<detail::MediaSourceIdTag>;
 template class StrongId<detail::TrackIdTag>;
 template class StrongId<detail::ClipIdTag>;
 template class StrongId<detail::EffectIdTag>;

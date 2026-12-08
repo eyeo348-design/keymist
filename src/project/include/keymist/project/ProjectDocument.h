@@ -3,6 +3,7 @@
 #include "keymist/core/errors/Result.h"
 #include "keymist/core/types/Ids.h"
 #include "keymist/core/types/Version.h"
+#include "keymist/media/MediaCatalog.h"
 #include "keymist/project/MediaLibrary.h"
 #include "keymist/project/ProjectMetadata.h"
 #include "keymist/project/ProjectSettings.h"
@@ -34,10 +35,12 @@ public:
 
     [[nodiscard]] static core::errors::Result<ProjectDocument>
     create(core::types::ProjectId id, ProjectMetadata metadata,
-           ProjectSettings settings, std::string rootBinName = "Media");
+           ProjectSettings settings, keymist::media::MediaCatalog mediaCatalog = {},
+           std::string rootBinName = "Media");
 
     [[nodiscard]] static core::errors::Result<ProjectDocument>
     create(ProjectMetadata metadata, ProjectSettings settings,
+           keymist::media::MediaCatalog mediaCatalog = {},
            std::string rootBinName = "Media");
 
     // Generates a project identity and creates default settings and metadata.
@@ -76,6 +79,17 @@ public:
         return mediaLibrary_;
     }
 
+    [[nodiscard]] const keymist::media::MediaCatalog &
+    mediaCatalog() const noexcept
+    {
+        return mediaCatalog_;
+    }
+
+    [[nodiscard]] keymist::media::MediaCatalog &mediaCatalog() noexcept
+    {
+        return mediaCatalog_;
+    }
+
     [[nodiscard]] bool isValid() const noexcept;
 
     [[nodiscard]] core::errors::Result<void>
@@ -105,13 +119,15 @@ public:
 
 private:
     ProjectDocument(core::types::ProjectId id, ProjectMetadata metadata,
-                    ProjectSettings settings, MediaLibrary mediaLibrary);
+                    ProjectSettings settings, MediaLibrary mediaLibrary,
+                    keymist::media::MediaCatalog mediaCatalog);
 
     core::types::ProjectId id_{};
     ProjectMetadata metadata_;
     ProjectSettings settings_;
     std::vector<Sequence> sequences_;
     MediaLibrary mediaLibrary_;
+    keymist::media::MediaCatalog mediaCatalog_;
 };
 
 } // namespace keymist::project

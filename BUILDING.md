@@ -132,7 +132,7 @@ Only the directories that exist are listed.
 │   ├── core/               keymist_core: Qt-independent logging and error handling
 │   ├── app/                keymist_lifecycle library and the keymist executable
 │   ├── ui/                 keymist_ui: Qt 6 Widgets interface
-│   ├── media/              Planned: media and FFmpeg integration (no code yet)
+│   ├── media/              keymist_media: Qt-free media source and metadata model
 │   ├── project/            keymist_project: Qt-free in-memory project data model
 │   ├── timeline/           Planned: timeline model and editing (no code yet)
 │   ├── audio/              Planned: audio processing (no code yet)
@@ -141,6 +141,7 @@ Only the directories that exist are listed.
 │   ├── support/            Shared test helpers (TemporaryDirectory, TestHelpers)
 │   ├── cpp20/              Standalone C++20 toolchain probe
 │   ├── core/               GoogleTest suites for keymist_core
+│   ├── media/              GoogleTest suites for keymist_media
 │   ├── project/            GoogleTest suites for the project data model
 │   └── app/                GoogleTest suites for the lifecycle and application settings
 ├── resources/              Qt resources (about.txt, resources.qrc; asset dirs reserved)
@@ -151,7 +152,8 @@ Only the directories that exist are listed.
 
 Directories marked **Planned** contain only a `.gitkeep` and are not part of the
 build. Do not add code to them until they have real implementation work. The
-module boundaries and dependency rules are in
+media directory now contains the `keymist_media` model and is part of the build.
+The module boundaries and dependency rules are in
 [docs/architecture/PROJECT_STRUCTURE.md](docs/architecture/PROJECT_STRUCTURE.md).
 
 ## 4. CMake presets

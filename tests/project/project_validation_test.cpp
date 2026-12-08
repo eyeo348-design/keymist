@@ -12,11 +12,15 @@ namespace
 {
 
 using keymist::core::types::TimeValue;
-using keymist::project::MediaAvailability;
-using keymist::project::MediaType;
+using keymist::media::MediaAvailability;
+using keymist::media::MediaCategory;
+using keymist::media::MetadataStatus;
+using keymist::project::test_support::addSource;
 using keymist::project::test_support::makeAsset;
 using keymist::project::test_support::makeClip;
 using keymist::project::test_support::makeMediaId;
+using keymist::project::test_support::makeMediaSource;
+using keymist::project::test_support::makeMediaSourceId;
 using keymist::project::test_support::makeProject;
 using keymist::project::test_support::makeTrack;
 using keymist::project::TrackType;
@@ -29,6 +33,7 @@ struct Fixture
 {
     keymist::project::ProjectDocument project;
     keymist::core::types::MediaId mediaId;
+    keymist::core::types::MediaSourceId sourceId;
     keymist::core::types::SequenceId sequenceId;
 };
 
@@ -37,11 +42,17 @@ Fixture makePopulatedProject(std::int64_t sourceDurationTicks = 2400000)
     Fixture fixture;
     fixture.project = makeProject();
     fixture.mediaId = makeMediaId();
+    fixture.sourceId = makeMediaSourceId();
+
+    addSource(fixture.project,
+              makeMediaSource(fixture.sourceId, MediaAvailability::Available,
+                              MediaCategory::Video,
+                              TimeValue::fromTicks(sourceDurationTicks),
+                              MetadataStatus::Detected));
 
     const auto rootId = fixture.project.mediaLibrary().rootBinId();
-    EXPECT_TRUE(fixture.project.mediaLibrary().addAsset(makeAsset(
-        fixture.mediaId, rootId, MediaType::Video,
-        TimeValue::fromTicks(sourceDurationTicks))));
+    EXPECT_TRUE(fixture.project.mediaLibrary().addAsset(
+        makeAsset(fixture.mediaId, rootId, fixture.sourceId)));
 
     const auto sequence = fixture.project.addSequence("Sequence 1");
     EXPECT_TRUE(sequence);
@@ -72,16 +83,23 @@ TEST(ProjectValidation, MissingMediaIsAWarningNotAnError)
     auto project = makeProject();
     const auto rootId = project.mediaLibrary().rootBinId();
     const auto mediaId = makeMediaId();
+    const auto sourceId = makeMediaSourceId();
 
-    ASSERT_TRUE(project.mediaLibrary().addAsset(makeAsset(
-        mediaId, rootId, MediaType::Video, TimeValue::fromTicks(2400000),
-        MediaAvailability::Missing)));
+    addSource(project,
+              makeMediaSource(sourceId, MediaAvailability::Missing,
+                              MediaCategory::Video,
+                              TimeValue::fromTicks(2400000),
+                              MetadataStatus::Detected));
+
+    ASSERT_TRUE(project.mediaLibrary().addAsset(
+        makeAsset(mediaId, rootId, sourceId)));
 
     const auto report = validateProject(project);
     EXPECT_TRUE(report.isValid());
     EXPECT_TRUE(report.hasWarnings());
     EXPECT_TRUE(report.contains(ValidationCode::MediaFileMissing));
     EXPECT_FALSE(report.contains(ValidationCode::UnknownMediaReference));
+    EXPECT_FALSE(report.contains(ValidationCode::UnknownMediaSourceReference));
 }
 
 TEST(ProjectValidation, UnknownMetadataIsAWarning)
@@ -89,9 +107,15 @@ TEST(ProjectValidation, UnknownMetadataIsAWarning)
     auto project = makeProject();
     const auto rootId = project.mediaLibrary().rootBinId();
     const auto mediaId = makeMediaId();
+    const auto sourceId = makeMediaSourceId();
+
+    addSource(project,
+              makeMediaSource(sourceId, MediaAvailability::Available,
+                              MediaCategory::Video, std::nullopt,
+                              MetadataStatus::NotAnalyzed));
 
     ASSERT_TRUE(project.mediaLibrary().addAsset(
-        makeAsset(mediaId, rootId, MediaType::Video)));
+        makeAsset(mediaId, rootId, sourceId)));
 
     const auto report = validateProject(project);
     EXPECT_TRUE(report.isValid());
@@ -114,6 +138,20 @@ TEST(ProjectValidation, DanglingMediaReferenceIsFatal)
     EXPECT_FALSE(report.isValid());
     EXPECT_TRUE(report.hasFatalErrors());
     EXPECT_TRUE(report.contains(ValidationCode::UnknownMediaReference));
+}
+
+TEST(ProjectValidation, AssetWithoutMediaSourceIsFatal)
+{
+    auto project = makeProject();
+    const auto rootId = project.mediaLibrary().rootBinId();
+
+    ASSERT_TRUE(project.mediaLibrary().addAsset(
+        makeAsset(makeMediaId(), rootId, makeMediaSourceId())));
+
+    const auto report = validateProject(project);
+    EXPECT_FALSE(report.isValid());
+    EXPECT_TRUE(report.hasFatalErrors());
+    EXPECT_TRUE(report.contains(ValidationCode::UnknownMediaSourceReference));
 }
 
 TEST(ProjectValidation, SourceRangeBeyondKnownDurationIsAnError)
@@ -174,10 +212,15 @@ TEST(ProjectValidation, MissingMediaDoesNotInvalidateUnrelatedObjects)
 {
     auto fixture = makePopulatedProject();
     const auto rootId = fixture.project.mediaLibrary().rootBinId();
+    const auto extraSourceId = makeMediaSourceId();
 
-    ASSERT_TRUE(fixture.project.mediaLibrary().addAsset(makeAsset(
-        makeMediaId(), rootId, MediaType::Audio, std::nullopt,
-        MediaAvailability::Missing)));
+    addSource(fixture.project,
+              makeMediaSource(extraSourceId, MediaAvailability::Missing,
+                              MediaCategory::Audio, std::nullopt,
+                              MetadataStatus::Detected, false));
+
+    ASSERT_TRUE(fixture.project.mediaLibrary().addAsset(
+        makeAsset(makeMediaId(), rootId, extraSourceId)));
 
     const auto report = validateProject(fixture.project);
     EXPECT_TRUE(report.isValid());

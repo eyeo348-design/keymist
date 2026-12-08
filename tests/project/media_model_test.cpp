@@ -7,7 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include <filesystem>
 #include <string>
 
 namespace
@@ -15,110 +14,73 @@ namespace
 
 using keymist::core::errors::ErrorCode;
 using keymist::core::types::MediaId;
+using keymist::core::types::MediaSourceId;
 using keymist::project::MediaAsset;
 using keymist::project::MediaAssetInfo;
-using keymist::project::MediaAvailability;
 using keymist::project::MediaBin;
 using keymist::project::MediaLibrary;
-using keymist::project::MediaType;
 using keymist::project::test_support::makeAsset;
 using keymist::project::test_support::makeBinId;
 using keymist::project::test_support::makeMediaId;
-using keymist::project::test_support::makeReference;
+using keymist::project::test_support::makeMediaSourceId;
 
-TEST(MediaReference, RelinkUpdatesCurrentPathAndKeepsOriginal)
-{
-    const auto reference = keymist::project::MediaReference::create(
-        std::filesystem::path("C:/media/a.mp4"),
-        std::filesystem::path("C:/media/a.mp4"),
-        MediaAvailability::Available);
-    ASSERT_TRUE(reference);
-    EXPECT_TRUE(reference.value().isAvailable());
-
-    const auto relinked =
-        reference.value().relinked(std::filesystem::path("D:/media/b.mp4"));
-    ASSERT_TRUE(relinked);
-    EXPECT_EQ(relinked.value().originalPath(),
-              std::filesystem::path("C:/media/a.mp4"));
-    EXPECT_EQ(relinked.value().currentPath(),
-              std::filesystem::path("D:/media/b.mp4"));
-    EXPECT_TRUE(relinked.value().isAvailable());
-}
-
-TEST(MediaReference, RejectsEmptyPathsAndUnknownAvailability)
-{
-    EXPECT_FALSE(keymist::project::MediaReference::create(
-                     {}, std::filesystem::path("b.mp4"),
-                     MediaAvailability::Available)
-                     .hasValue());
-    EXPECT_FALSE(keymist::project::MediaReference::create(
-                     std::filesystem::path("a.mp4"), {},
-                     MediaAvailability::Available)
-                     .hasValue());
-    EXPECT_FALSE(keymist::project::MediaReference::create(
-                     std::filesystem::path("a.mp4"),
-                     std::filesystem::path("a.mp4"),
-                     static_cast<MediaAvailability>(99))
-                     .hasValue());
-}
-
-TEST(MediaAsset, CreateUsesDisplayNameFallbackAndStableIdentity)
+TEST(MediaAsset, ReferencesAStableMediaSource)
 {
     const auto id = makeMediaId();
+    const auto sourceId = makeMediaSourceId();
 
     MediaAssetInfo info;
-    info.originalFileName = "clip.mp4";
-    info.type = MediaType::Video;
-    info.reference = makeReference();
+    info.sourceId = sourceId;
+    info.displayName = "Clip";
     info.binId = makeBinId();
     info.importedAt = keymist::project::test_support::wallClock();
-    info.sourceMetadata.duration =
-        keymist::core::types::TimeValue::fromTicks(240000);
 
     const auto asset = MediaAsset::create(id, info);
     ASSERT_TRUE(asset);
     EXPECT_EQ(asset.value().id(), id);
-    EXPECT_EQ(asset.value().displayName(), "clip.mp4");
+    EXPECT_EQ(asset.value().sourceId(), sourceId);
+    EXPECT_EQ(asset.value().displayName(), "Clip");
     EXPECT_TRUE(asset.value().isValid());
 }
 
-TEST(MediaAsset, RejectsNilIdentity)
+TEST(MediaAsset, RejectsNilOrMissingIdentities)
 {
     MediaAssetInfo info;
-    info.originalFileName = "clip.mp4";
-    info.type = MediaType::Video;
-    info.reference = makeReference();
+    info.sourceId = makeMediaSourceId();
+    info.displayName = "Clip";
     info.binId = makeBinId();
 
-    const auto asset = MediaAsset::create(MediaId{}, info);
-    ASSERT_TRUE(asset.hasError());
-    EXPECT_EQ(asset.error().code(), ErrorCode::InvalidArgument);
+    const auto nilMedia = MediaAsset::create(MediaId{}, info);
+    ASSERT_TRUE(nilMedia.hasError());
+    EXPECT_EQ(nilMedia.error().code(), ErrorCode::InvalidArgument);
+
+    info.sourceId = MediaSourceId{};
+    const auto nilSource = MediaAsset::create(makeMediaId(), info);
+    ASSERT_TRUE(nilSource.hasError());
+    EXPECT_EQ(nilSource.error().code(), ErrorCode::InvalidArgument);
+
+    info.sourceId = makeMediaSourceId();
+    info.binId = keymist::core::types::MediaBinId{};
+    const auto nilBin = MediaAsset::create(makeMediaId(), info);
+    ASSERT_TRUE(nilBin.hasError());
 }
 
-TEST(MediaAsset, UpdatesPreserveIdentity)
+TEST(MediaAsset, UpdatesPreserveIdentityAndSourceReference)
 {
     const auto id = makeMediaId();
-    const auto asset = makeAsset(id, makeBinId());
+    const auto sourceId = makeMediaSourceId();
+    const auto asset = makeAsset(id, makeBinId(), sourceId);
 
     const auto renamed = asset.withDisplayName("Renamed");
     ASSERT_TRUE(renamed);
     EXPECT_EQ(renamed.value().id(), id);
+    EXPECT_EQ(renamed.value().sourceId(), sourceId);
     EXPECT_EQ(renamed.value().displayName(), "Renamed");
 
-    const auto missing =
-        asset.withAvailability(MediaAvailability::Missing);
-    ASSERT_TRUE(missing);
-    EXPECT_TRUE(missing.value().reference().isMissing());
-    EXPECT_EQ(missing.value().id(), id);
-
-    const auto relinked =
-        asset.relinked(std::filesystem::path("D:/media/renamed.mp4"));
-    ASSERT_TRUE(relinked);
-    EXPECT_EQ(relinked.value().id(), id);
-    EXPECT_EQ(relinked.value().reference().originalPath(),
-              std::filesystem::path("C:/media/sample.mp4"));
-    EXPECT_EQ(relinked.value().reference().currentPath(),
-              std::filesystem::path("D:/media/renamed.mp4"));
+    const auto moved = asset.withBin(makeBinId());
+    ASSERT_TRUE(moved);
+    EXPECT_EQ(moved.value().id(), id);
+    EXPECT_EQ(moved.value().sourceId(), sourceId);
 }
 
 TEST(MediaBin, SupportsParentsAndRejectsSelfParent)
@@ -204,7 +166,7 @@ TEST(MediaLibrary, MovesBinsBelowAnotherBin)
     EXPECT_EQ(moved->id(), first.value());
 }
 
-TEST(MediaLibrary, AssetMembershipAndRelinkPreserveIdentity)
+TEST(MediaLibrary, AssetMembershipPreservesIdentity)
 {
     auto library = MediaLibrary::create("Media");
     ASSERT_TRUE(library);
@@ -214,12 +176,15 @@ TEST(MediaLibrary, AssetMembershipAndRelinkPreserveIdentity)
     ASSERT_TRUE(folder);
 
     const auto id = makeMediaId();
-    EXPECT_TRUE(library.value().addAsset(makeAsset(id, rootId)));
-    EXPECT_FALSE(library.value().addAsset(makeAsset(id, rootId)).hasValue());
+    const auto sourceId = makeMediaSourceId();
+    EXPECT_TRUE(library.value().addAsset(makeAsset(id, rootId, sourceId)));
+    EXPECT_FALSE(
+        library.value().addAsset(makeAsset(id, rootId, sourceId)).hasValue());
 
     const auto *asset = library.value().findAsset(id);
     ASSERT_NE(asset, nullptr);
     EXPECT_EQ(asset->binId(), rootId);
+    EXPECT_EQ(asset->sourceId(), sourceId);
 
     EXPECT_TRUE(library.value().moveAsset(id, folder.value()));
     ASSERT_NE(library.value().findAsset(id), nullptr);
@@ -227,17 +192,7 @@ TEST(MediaLibrary, AssetMembershipAndRelinkPreserveIdentity)
 
     EXPECT_TRUE(library.value().renameAsset(id, "Renamed"));
     EXPECT_EQ(library.value().findAsset(id)->displayName(), "Renamed");
-
-    EXPECT_TRUE(library.value().relinkAsset(
-        id, std::filesystem::path("D:/media/relinked.mp4")));
-    ASSERT_NE(library.value().findAsset(id), nullptr);
-    EXPECT_EQ(library.value().findAsset(id)->reference().currentPath(),
-              std::filesystem::path("D:/media/relinked.mp4"));
-    EXPECT_EQ(library.value().findAsset(id)->id(), id);
-
-    EXPECT_TRUE(library.value().setAssetAvailability(
-        id, MediaAvailability::Missing));
-    EXPECT_TRUE(library.value().findAsset(id)->reference().isMissing());
+    EXPECT_EQ(library.value().findAsset(id)->sourceId(), sourceId);
     EXPECT_TRUE(library.value().isValid());
 
     EXPECT_TRUE(library.value().removeAsset(id));
@@ -251,7 +206,7 @@ TEST(MediaLibrary, RejectsAssetsInUnknownBins)
     ASSERT_TRUE(library);
 
     const auto id = makeMediaId();
-    const auto asset = makeAsset(id, makeBinId());
+    const auto asset = makeAsset(id, makeBinId(), makeMediaSourceId());
     EXPECT_FALSE(library.value().addAsset(asset).hasValue());
 }
 

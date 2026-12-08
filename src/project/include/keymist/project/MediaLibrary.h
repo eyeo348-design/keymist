@@ -4,10 +4,7 @@
 #include "keymist/core/types/Ids.h"
 #include "keymist/project/MediaAsset.h"
 #include "keymist/project/MediaBin.h"
-#include "keymist/project/ProjectTypes.h"
 
-#include <filesystem>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -91,14 +88,6 @@ public:
 
     [[nodiscard]] core::errors::Result<void>
     moveAsset(const core::types::MediaId &mediaId, const core::types::MediaBinId &binId);
-
-    [[nodiscard]] core::errors::Result<void>
-    relinkAsset(const core::types::MediaId &mediaId,
-                std::filesystem::path newPath);
-
-    [[nodiscard]] core::errors::Result<void>
-    setAssetAvailability(const core::types::MediaId &mediaId,
-                         MediaAvailability availability);
 
     friend bool operator==(const MediaLibrary &lhs,
                            const MediaLibrary &rhs) = default;

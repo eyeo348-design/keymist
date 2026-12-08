@@ -5,9 +5,10 @@ document describes the intended module boundaries for version 0.1.x and
 beyond. Today the repository contains the application shell and lifecycle, the
 Qt Widgets main window and application settings dialog, the application
 configuration service, the `keymist_core` logging, error-handling, core-type,
-UUID, timebase, and frame-rate/video-standards foundations, and the toolchain
-check; the design will be refined through architecture decision records as
-modules are implemented.
+UUID, timebase, and frame-rate/video-standards foundations, the Qt-independent
+in-memory `keymist_project` domain model, and the toolchain check; the design
+will be refined through architecture decision records as modules are
+implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -30,7 +31,7 @@ The physical directory layout, header conventions, and dependency rules are in
 | `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). Application preferences, their INI backend, and the non-visual settings draft are described in [Application configuration](APPLICATION_CONFIGURATION.md). |
 | `src/core` | Shared foundations. The thread-safe logging system, centralized error handling, Qt-independent core value types, the RFC 9562 UUID system, the exact timebase system, and the frame-rate/video-standards system are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), [Timebase system](TIMEBASE_SYSTEM.md), and [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md). |
 | `src/media` | Media probing, decoding, encoding, and FFmpeg integration. |
-| `src/project` | Project model and persistence. |
+| `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, media assets, bins, and validation. Qt-free and filesystem-free. Serialization and persistence are future work. See [Project data model](PROJECT_DATA_MODEL.md). |
 | `src/timeline` | Timeline data model, tracks, clips, and editing operations. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
 | `src/audio` | Audio mixing, sample conversion, and monitoring. |
@@ -73,7 +74,10 @@ not a commitment. The detailed rules are in
 Decoding, playback, and export will need a clear separation between the user
 interface thread and worker threads. The threading model, frame formats, color
 handling, and rendering approach are deliberately left open until the first
-media and timeline designs exist.
+media and timeline designs exist. The project model itself is a single-owner
+value with no internal locking; concurrent reads are safe only while no thread
+is mutating it. Background media analysis will copy its inputs, work off-thread,
+and return values to the owning thread.
 
 ## Open architectural questions
 

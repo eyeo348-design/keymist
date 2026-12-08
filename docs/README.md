@@ -8,6 +8,7 @@
 - [UUID system](architecture/UUID_SYSTEM.md) — RFC 9562 UUIDv4/v7 values, secure randomness, parsing, monotonic generation, strongly typed IDs, and persistence guidance.
 - [Timebase system](architecture/TIMEBASE_SYSTEM.md) — exact timebases, timestamps, frame and sample rates, rounding policies, project-time bridges, frame alignment, and half-open frame ranges.
 - [Frame rate and video standards](architecture/FRAME_RATE_AND_VIDEO_STANDARDS.md) — exact frame rates, resolutions, aspect and pixel ratios, scan modes, built-in profiles, custom preset identity, sequence settings, source metadata, capability states, validation, and persistence boundaries.
+- [Project data model](architecture/PROJECT_DATA_MODEL.md) — in-memory project ownership, stable identities, metadata and settings, sequences, tracks, clips, media assets, bins, validation severities, threading, and future serialization boundaries.
 - [Application lifecycle](architecture/APPLICATION_LIFECYCLE.md) — states, startup order, failure handling, shutdown, resource cleanup, Qt integration, runtime directories, and exit codes.
 - [Application configuration](architecture/APPLICATION_CONFIGURATION.md) — application settings versus project settings, the INI backend, storage locations, defaults, validation, schema versioning, recent projects, and lifecycle integration.
 - [Application settings UI](architecture/APPLICATION_SETTINGS_UI.md) — the settings dialog, exposed categories, draft model, Apply/Cancel/OK semantics, read-only behavior, and manual verification.
@@ -31,6 +32,6 @@
 Documentation describes the intended design as well as what exists today. At
 version 0.1.0 the repository foundation, the `keymist_core` logging,
 error-handling, core-type, UUID, timebase, and frame-rate/video-standards
-foundations, the application lifecycle, the application configuration service,
-and a minimal Qt Widgets application with an application settings dialog are
-implemented.
+foundations, the Qt-independent in-memory project data model, the application
+lifecycle, the application configuration service, and a minimal Qt Widgets
+application with an application settings dialog are implemented.

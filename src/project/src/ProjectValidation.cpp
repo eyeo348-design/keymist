@@ -1,0 +1,416 @@
+#include "keymist/project/ProjectValidation.h"
+
+#include <algorithm>
+#include <string>
+#include <utility>
+
+namespace keymist::project
+{
+
+namespace
+{
+
+template <typename Id> std::string idText(const Id &id)
+{
+    return id.isValid() ? id.toString() : std::string("<invalid>");
+}
+
+void addIssue(ValidationReport &report, ValidationSeverity severity,
+              ValidationCode code, std::string message,
+              std::string objectId = {}, std::string context = {})
+{
+    report.add(ValidationIssue{severity, code, std::move(message),
+                               std::move(objectId), std::move(context)});
+}
+
+void validateMediaLibrary(const MediaLibrary &library,
+                          ValidationReport &report)
+{
+    const auto &bins = library.bins();
+
+    if (!library.rootBinId().isValid())
+    {
+        addIssue(report, ValidationSeverity::Fatal,
+                 ValidationCode::MissingRootBin,
+                 "media library has no valid root bin");
+    }
+    else
+    {
+        const MediaBin *root = library.findBin(library.rootBinId());
+
+        if (root == nullptr)
+        {
+            addIssue(report, ValidationSeverity::Fatal,
+                     ValidationCode::MissingRootBin,
+                     "media library root bin does not exist",
+                     idText(library.rootBinId()));
+        }
+        else if (!root->isRoot())
+        {
+            addIssue(report, ValidationSeverity::Fatal,
+                     ValidationCode::MultipleRootBins,
+                     "media library root bin has a parent",
+                     idText(root->id()));
+        }
+    }
+
+    std::size_t rootCount = 0;
+
+    for (const MediaBin &bin : bins)
+    {
+        if (bin.isRoot())
+        {
+            ++rootCount;
+        }
+    }
+
+    if (rootCount != 1)
+    {
+        addIssue(report, ValidationSeverity::Fatal,
+                 ValidationCode::MultipleRootBins,
+                 "media library must contain exactly one root bin");
+    }
+
+    for (std::size_t index = 0; index < bins.size(); ++index)
+    {
+        const MediaBin &bin = bins[index];
+
+        if (!bin.isValid())
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::InvalidMediaBin,
+                     "media bin violates its invariants", idText(bin.id()));
+        }
+
+        for (std::size_t other = index + 1; other < bins.size(); ++other)
+        {
+            if (bin.id() == bins[other].id())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::DuplicateBinId,
+                         "duplicate media bin identity", idText(bin.id()));
+            }
+        }
+
+        if (!bin.isRoot() &&
+            library.findBin(*bin.parentId()) == nullptr)
+        {
+            addIssue(report, ValidationSeverity::Fatal,
+                     ValidationCode::UnknownParentBin,
+                     "media bin references a parent that does not exist",
+                     idText(bin.id()));
+        }
+
+        std::size_t steps = 0;
+        const MediaBin *current = &bin;
+
+        while (!current->isRoot())
+        {
+            if (++steps > bins.size())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::BinHierarchyCycle,
+                         "media bin hierarchy contains a cycle",
+                         idText(bin.id()));
+                break;
+            }
+
+            current = library.findBin(*current->parentId());
+
+            if (current == nullptr)
+            {
+                break;
+            }
+        }
+    }
+
+    const auto &assets = library.assets();
+
+    for (std::size_t index = 0; index < assets.size(); ++index)
+    {
+        const MediaAsset &asset = assets[index];
+
+        if (!asset.isValid())
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::InvalidMediaAsset,
+                     "media asset violates its invariants", idText(asset.id()));
+        }
+
+        for (std::size_t other = index + 1; other < assets.size(); ++other)
+        {
+            if (asset.id() == assets[other].id())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::DuplicateMediaId,
+                         "duplicate media asset identity", idText(asset.id()));
+            }
+        }
+
+        if (library.findBin(asset.binId()) == nullptr)
+        {
+            addIssue(report, ValidationSeverity::Fatal,
+                     ValidationCode::AssetInUnknownBin,
+                     "media asset references a bin that does not exist",
+                     idText(asset.id()));
+        }
+
+        if (asset.reference().isMissing())
+        {
+            addIssue(report, ValidationSeverity::Warning,
+                     ValidationCode::MediaFileMissing,
+                     "media file is marked missing; the asset is preserved",
+                     idText(asset.id()));
+        }
+
+        if (asset.sourceMetadata().hasUnknownMetadata())
+        {
+            addIssue(report, ValidationSeverity::Warning,
+                     ValidationCode::UnknownMediaMetadata,
+                     "source metadata is unknown; no values are assumed",
+                     idText(asset.id()));
+        }
+    }
+}
+
+void validateClip(const Clip &clip, const MediaLibrary &library,
+                  const std::string &trackContext, ValidationReport &report)
+{
+    if (!clip.isValid())
+    {
+        addIssue(report, ValidationSeverity::Error,
+                 ValidationCode::InvalidClip,
+                 "clip violates its invariants", idText(clip.id()),
+                 trackContext);
+    }
+
+    const MediaAsset *asset = library.findAsset(clip.mediaId());
+
+    if (asset == nullptr)
+    {
+        addIssue(report, ValidationSeverity::Fatal,
+                 ValidationCode::UnknownMediaReference,
+                 "clip references media that does not exist in this project",
+                 idText(clip.id()), trackContext);
+        return;
+    }
+
+    const auto &duration = asset->sourceMetadata().duration;
+
+    if (duration.has_value() && clip.sourceRange().end() > *duration)
+    {
+        addIssue(report, ValidationSeverity::Error,
+                 ValidationCode::SourceRangeExceedsDuration,
+                 "clip source range ends after the known source duration",
+                 idText(clip.id()), trackContext);
+    }
+}
+
+void validateClips(const Track &track, const MediaLibrary &library,
+                   const std::string &trackContext, ValidationReport &report)
+{
+    const auto &clips = track.clips();
+
+    for (std::size_t index = 0; index < clips.size(); ++index)
+    {
+        validateClip(clips[index], library, trackContext, report);
+
+        for (std::size_t other = index + 1; other < clips.size(); ++other)
+        {
+            if (clips[index].id() == clips[other].id())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::DuplicateClipId,
+                         "duplicate clip identity", idText(clips[index].id()),
+                         trackContext);
+            }
+        }
+    }
+
+    std::vector<const Clip *> ordered;
+    ordered.reserve(clips.size());
+
+    for (const Clip &clip : clips)
+    {
+        if (clip.isValid())
+        {
+            ordered.push_back(&clip);
+        }
+    }
+
+    std::sort(ordered.begin(), ordered.end(),
+              [](const Clip *lhs, const Clip *rhs)
+              {
+                  if (lhs->timelineStart() != rhs->timelineStart())
+                  {
+                      return lhs->timelineStart() < rhs->timelineStart();
+                  }
+
+                  return lhs->id() < rhs->id();
+              });
+
+    for (std::size_t index = 1; index < ordered.size(); ++index)
+    {
+        const Clip &previous = *ordered[index - 1];
+        const Clip &current = *ordered[index];
+        const core::types::TimeValue previousEnd =
+            previous.timelineStart() + previous.sourceRange().duration();
+
+        if (current.timelineStart() < previousEnd)
+        {
+            addIssue(
+                report, ValidationSeverity::Warning,
+                ValidationCode::OverlappingClips,
+                "clips overlap on the same track in the current model",
+                idText(current.id()), trackContext);
+        }
+    }
+}
+
+void validateSequences(const ProjectDocument &project,
+                       ValidationReport &report)
+{
+    const auto &library = project.mediaLibrary();
+    const auto &sequences = project.sequences();
+
+    for (std::size_t sequenceIndex = 0; sequenceIndex < sequences.size();
+         ++sequenceIndex)
+    {
+        const Sequence &sequence = sequences[sequenceIndex];
+        const std::string sequenceContext =
+            "sequence " + idText(sequence.id());
+
+        if (!sequence.id().isValid())
+        {
+            addIssue(report, ValidationSeverity::Fatal,
+                     ValidationCode::InvalidSequenceIdentity,
+                     "sequence identity must not be Nil");
+        }
+
+        if (!isValidObjectName(sequence.name()) ||
+            !sequence.config().isValid())
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::InvalidSequence,
+                     "sequence violates its invariants",
+                     idText(sequence.id()));
+        }
+
+        for (std::size_t other = sequenceIndex + 1; other < sequences.size();
+             ++other)
+        {
+            if (sequence.id() == sequences[other].id())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::DuplicateSequenceId,
+                         "duplicate sequence identity", idText(sequence.id()));
+            }
+        }
+
+        const auto &tracks = sequence.tracks();
+
+        for (std::size_t trackIndex = 0; trackIndex < tracks.size();
+             ++trackIndex)
+        {
+            const Track &track = tracks[trackIndex];
+            const std::string trackContext =
+                sequenceContext + ", track " + idText(track.id());
+
+            if (!track.id().isValid())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::InvalidTrackIdentity,
+                         "track identity must not be Nil", {}, trackContext);
+            }
+
+            if (!isValidObjectName(track.name()) ||
+                !isKnownTrackType(track.type()))
+            {
+                addIssue(report, ValidationSeverity::Error,
+                         ValidationCode::InvalidTrack,
+                         "track violates its invariants", idText(track.id()),
+                         sequenceContext);
+            }
+
+            for (std::size_t other = trackIndex + 1; other < tracks.size();
+                 ++other)
+            {
+                if (track.id() == tracks[other].id())
+                {
+                    addIssue(report, ValidationSeverity::Fatal,
+                             ValidationCode::DuplicateTrackId,
+                             "duplicate track identity", idText(track.id()),
+                             sequenceContext);
+                }
+
+                if (track.type() == tracks[other].type() &&
+                    track.order() == tracks[other].order())
+                {
+                    addIssue(report, ValidationSeverity::Error,
+                             ValidationCode::DuplicateTrackOrder,
+                             "two tracks of the same type share an order value",
+                             idText(track.id()), sequenceContext);
+                }
+            }
+
+            validateClips(track, library, trackContext, report);
+        }
+    }
+}
+
+} // namespace
+
+std::size_t ValidationReport::count(ValidationSeverity severity) const noexcept
+{
+    std::size_t result = 0;
+
+    for (const ValidationIssue &issue : issues_)
+    {
+        if (issue.severity == severity)
+        {
+            ++result;
+        }
+    }
+
+    return result;
+}
+
+bool ValidationReport::contains(ValidationCode code) const noexcept
+{
+    return std::any_of(issues_.begin(), issues_.end(),
+                       [code](const ValidationIssue &issue)
+                       { return issue.code == code; });
+}
+
+ValidationReport validateProject(const ProjectDocument &project)
+{
+    ValidationReport report;
+
+    if (!project.id().isValid())
+    {
+        addIssue(report, ValidationSeverity::Fatal,
+                 ValidationCode::InvalidProjectIdentity,
+                 "project identity must not be Nil");
+    }
+
+    if (!project.metadata().isValid())
+    {
+        addIssue(report, ValidationSeverity::Error,
+                 ValidationCode::InvalidMetadata,
+                 "project metadata violates its invariants");
+    }
+
+    if (!project.settings().isValid())
+    {
+        addIssue(report, ValidationSeverity::Error,
+                 ValidationCode::InvalidProjectSettings,
+                 "project settings violate their invariants");
+    }
+
+    validateMediaLibrary(project.mediaLibrary(), report);
+    validateSequences(project, report);
+
+    return report;
+}
+
+} // namespace keymist::project

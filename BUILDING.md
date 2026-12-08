@@ -133,14 +133,15 @@ Only the directories that exist are listed.
 │   ├── app/                keymist_lifecycle library and the keymist executable
 │   ├── ui/                 keymist_ui: Qt 6 Widgets interface
 │   ├── media/              Planned: media and FFmpeg integration (no code yet)
-│   ├── project/            Planned: project model and persistence (no code yet)
+│   ├── project/            keymist_project: Qt-free in-memory project data model
 │   ├── timeline/           Planned: timeline model and editing (no code yet)
 │   ├── audio/              Planned: audio processing (no code yet)
 │   └── effects/            Planned: effects (no code yet)
 ├── tests/                  Automated tests
 │   ├── support/            Shared test helpers (TemporaryDirectory, TestHelpers)
 │   ├── cpp20/              Standalone C++20 toolchain probe
-│   ├── core/               GoogleTest suites for core (logging, errors)
+│   ├── core/               GoogleTest suites for keymist_core
+│   ├── project/            GoogleTest suites for the project data model
 │   └── app/                GoogleTest suites for the lifecycle and application settings
 ├── resources/              Qt resources (about.txt, resources.qrc; asset dirs reserved)
 ├── licenses/third_party/   Third-party license texts

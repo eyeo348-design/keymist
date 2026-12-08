@@ -42,6 +42,10 @@ struct SequenceIdTag final
 {
 };
 
+struct MediaBinIdTag final
+{
+};
+
 struct VideoPresetIdTag final
 {
 };
@@ -109,6 +113,7 @@ using ClipId = StrongId<detail::ClipIdTag>;
 using EffectId = StrongId<detail::EffectIdTag>;
 using KeyframeId = StrongId<detail::KeyframeIdTag>;
 using SequenceId = StrongId<detail::SequenceIdTag>;
+using MediaBinId = StrongId<detail::MediaBinIdTag>;
 using VideoPresetId = StrongId<detail::VideoPresetIdTag>;
 
 } // namespace keymist::core::types

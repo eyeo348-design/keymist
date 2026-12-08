@@ -144,6 +144,14 @@ ErrorCategory defaultCategoryFor(ErrorCode code) noexcept
     case ErrorCode::InvalidProject:
         return ErrorCategory::Project;
     case ErrorCode::UnsupportedMediaFormat:
+    case ErrorCode::MediaProbeBackendUnavailable:
+    case ErrorCode::MediaProbeBackendFailure:
+    case ErrorCode::MediaProbeTimeout:
+    case ErrorCode::MediaProbeInvalidOutput:
+    case ErrorCode::MediaProbeMissingMetadata:
+    case ErrorCode::MediaProbeResourceExhausted:
+    case ErrorCode::MediaProbeCorruptMedia:
+    case ErrorCode::MediaProbeNoStreams:
         return ErrorCategory::Media;
     case ErrorCode::InternalFailure:
         return ErrorCategory::Internal;
@@ -177,6 +185,14 @@ ErrorSeverity defaultSeverityFor(ErrorCode code) noexcept
     case ErrorCode::FileWriteFailed:
     case ErrorCode::InvalidProject:
     case ErrorCode::UnsupportedMediaFormat:
+    case ErrorCode::MediaProbeBackendUnavailable:
+    case ErrorCode::MediaProbeBackendFailure:
+    case ErrorCode::MediaProbeTimeout:
+    case ErrorCode::MediaProbeInvalidOutput:
+    case ErrorCode::MediaProbeMissingMetadata:
+    case ErrorCode::MediaProbeResourceExhausted:
+    case ErrorCode::MediaProbeCorruptMedia:
+    case ErrorCode::MediaProbeNoStreams:
         return ErrorSeverity::Recoverable;
     }
 

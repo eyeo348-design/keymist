@@ -43,6 +43,19 @@ enum class ErrorCode : int
     InvalidMediaMetadata = 302,
     UnknownMediaSource = 303,
     DuplicateMediaSource = 304,
+
+    // Media probing. These codes describe operational probe failures. The
+    // structured ProbeFailureKind in keymist_media retains the more specific
+    // distinction (for example malformed backend output versus missing
+    // metadata) while still integrating with the shared error system.
+    MediaProbeBackendUnavailable = 305,
+    MediaProbeBackendFailure = 306,
+    MediaProbeTimeout = 307,
+    MediaProbeInvalidOutput = 308,
+    MediaProbeMissingMetadata = 309,
+    MediaProbeResourceExhausted = 310,
+    MediaProbeCorruptMedia = 311,
+    MediaProbeNoStreams = 312,
 };
 
 // Stable, human-readable name used in logs and diagnostics. It is not a
@@ -81,6 +94,22 @@ constexpr std::string_view toString(ErrorCode code) noexcept
         return "UnknownMediaSource";
     case ErrorCode::DuplicateMediaSource:
         return "DuplicateMediaSource";
+    case ErrorCode::MediaProbeBackendUnavailable:
+        return "MediaProbeBackendUnavailable";
+    case ErrorCode::MediaProbeBackendFailure:
+        return "MediaProbeBackendFailure";
+    case ErrorCode::MediaProbeTimeout:
+        return "MediaProbeTimeout";
+    case ErrorCode::MediaProbeInvalidOutput:
+        return "MediaProbeInvalidOutput";
+    case ErrorCode::MediaProbeMissingMetadata:
+        return "MediaProbeMissingMetadata";
+    case ErrorCode::MediaProbeResourceExhausted:
+        return "MediaProbeResourceExhausted";
+    case ErrorCode::MediaProbeCorruptMedia:
+        return "MediaProbeCorruptMedia";
+    case ErrorCode::MediaProbeNoStreams:
+        return "MediaProbeNoStreams";
     }
 
     return "UnknownErrorCode";
@@ -107,6 +136,14 @@ constexpr bool isKnownErrorCode(ErrorCode code) noexcept
     case ErrorCode::InvalidMediaMetadata:
     case ErrorCode::UnknownMediaSource:
     case ErrorCode::DuplicateMediaSource:
+    case ErrorCode::MediaProbeBackendUnavailable:
+    case ErrorCode::MediaProbeBackendFailure:
+    case ErrorCode::MediaProbeTimeout:
+    case ErrorCode::MediaProbeInvalidOutput:
+    case ErrorCode::MediaProbeMissingMetadata:
+    case ErrorCode::MediaProbeResourceExhausted:
+    case ErrorCode::MediaProbeCorruptMedia:
+    case ErrorCode::MediaProbeNoStreams:
         return true;
     }
 

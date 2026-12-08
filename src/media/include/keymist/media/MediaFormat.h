@@ -12,8 +12,8 @@ namespace keymist::media
 // is a container, H.264 is a video codec, and AAC is an audio codec. Codec
 // information lives on MediaStream, not here.
 //
-// Detection is not implemented. These values describe what a future probing
-// service reports; an unknown or undetected format is represented by an empty
+// Detection is not performed by this type. A probing backend reports these
+// values; an unknown or undetected format is represented by an empty
 // std::optional<MediaFormat> on MediaSource.
 class MediaFormat final
 {

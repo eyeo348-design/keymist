@@ -578,9 +578,10 @@ stable rules are:
   references a media source by identity. `media` never depends on `project`.
   Cross-model dependencies are added only when they are justified, documented,
   and acyclic.
-- `media` owns FFmpeg usage. The current media model does not call FFmpeg; that
-  is a future probing and decoding layer. Other modules use media abstractions
-  instead of calling FFmpeg directly.
+- `media` owns media inspection. Metadata probing runs an optional external
+  `ffprobe` executable behind the `ProbeBackend` interface; no FFmpeg library is
+  linked. Decoding and playback are future layers. Other modules use media
+  abstractions instead of invoking external tools directly.
 - `timeline`, `audio`, and `effects` operate on data and interfaces, not
   widgets.
 - Do not introduce circular dependencies. If two modules need each other,

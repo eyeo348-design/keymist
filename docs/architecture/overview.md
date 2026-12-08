@@ -7,8 +7,9 @@ Qt Widgets main window and application settings dialog, the application
 configuration service, the `keymist_core` logging, error-handling, core-type,
 UUID, timebase, and frame-rate/video-standards foundations, the Qt-independent
 in-memory `keymist_project` domain model, the Qt-independent `keymist_media`
-source and metadata model, and the toolchain check; the design will be refined
-through architecture decision records as modules are implemented.
+source and metadata model with its probing service, and the toolchain check; the
+design will be refined through architecture decision records as modules are
+implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -30,7 +31,7 @@ The physical directory layout, header conventions, and dependency rules are in
 | --- | --- |
 | `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). Application preferences, their INI backend, and the non-visual settings draft are described in [Application configuration](APPLICATION_CONFIGURATION.md). |
 | `src/core` | Shared foundations. The thread-safe logging system, centralized error handling, Qt-independent core value types, the RFC 9562 UUID system, the exact timebase system, and the frame-rate/video-standards system are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), [Timebase system](TIMEBASE_SYSTEM.md), and [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md). |
-| `src/media` | Qt-independent media source and technical metadata model: stable source identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, and validation. It does not probe, decode, play, render, or serialize. See [Media data model](MEDIA_DATA_MODEL.md). |
+| `src/media` | Qt-independent media source and technical metadata model: stable source identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, and validation. A Qt-free probing service inspects container and stream headers through an optional external `ffprobe` executable and normalizes the result. It does not decode, play, render, or serialize. See [Media data model](MEDIA_DATA_MODEL.md) and [Media probing](MEDIA_PROBING.md). |
 | `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, media assets, bins, and validation. Qt-free and filesystem-free. Project media assets reference `keymist_media` sources by identity. Serialization and persistence are future work. See [Project data model](PROJECT_DATA_MODEL.md). |
 | `src/timeline` | Timeline data model, tracks, clips, and editing operations. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
@@ -53,9 +54,12 @@ core     -> C++ standard library only
 
 - `core` has no dependencies on other Keymist modules and does not depend on Qt
   or the UI.
-- `media` owns all FFmpeg usage so the rest of the codebase is shielded from
-  its C API and version differences. The current media model does not link or
-  call FFmpeg; that is a future probing/decoding layer.
+- `media` owns all media inspection so the rest of the codebase is shielded from
+  tool-specific behavior and version differences. It does not link any FFmpeg
+  library: metadata probing runs the optional external `ffprobe` executable in a
+  child process behind the `ProbeBackend` interface. Decoding and playback
+  remain future work and would require their own licensing and architecture
+  review.
 - `project` depends on `media` for source identity and availability, and on
   `core` for shared value types. `media` never depends on `project`.
 - `timeline`, `effects`, and `audio` operate on data models, not widgets.
@@ -79,8 +83,10 @@ interface thread and worker threads. The threading model, frame formats, color
 handling, and rendering approach are deliberately left open until the first
 media and timeline designs exist. The project model itself is a single-owner
 value with no internal locking; concurrent reads are safe only while no thread
-is mutating it. Background media analysis will copy its inputs, work off-thread,
-and return values to the owning thread.
+is mutating it. Background media analysis copies its inputs, works off-thread,
+and returns values to the owning thread. The probe service provides the bounded
+worker pool, per-file timeout, cancellation, and progress reporting described in
+[Media probing](MEDIA_PROBING.md); it never mutates a project or catalog.
 
 ## Open architectural questions
 

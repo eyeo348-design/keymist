@@ -3,9 +3,11 @@
 This document describes the Qt-independent media data model implemented in
 `src/media/`. The model describes imported or otherwise represented media
 sources, their streams, formats, and technical properties. It is authoritative
-metadata, not media content: it does not read files, probe containers, decode
-frames or samples, generate thumbnails or waveforms, create proxies, play media,
-or serialize itself.
+metadata, not media content: the model types themselves do not read files,
+probe containers, decode frames or samples, generate thumbnails or waveforms,
+create proxies, play media, or serialize themselves. Probing is a separate
+service inside the media module and is described in
+[Media probing](MEDIA_PROBING.md).
 
 The project data model references media sources through
 `keymist::core::types::MediaSourceId`. Technical media metadata lives in the
@@ -27,22 +29,26 @@ The media model answers these questions without touching the filesystem:
 - Which format, codecs, resolution, frame rate, sample rate, channel layout,
   color properties, and image animation properties have been established?
 
-The model is deliberately descriptive. A future probing or importing service
-produces `MediaSource` values and `MediaSourceUpdate` values; the media model
-validates and stores them.
+The model is deliberately descriptive and does not touch the filesystem. The
+probing service described in [Media probing](MEDIA_PROBING.md) produces
+`ProbedMedia` and `MediaSourceUpdate` values; the media model validates and
+stores them. Importing remains a future layer.
 
 ## 2. Non-goals
 
 The current implementation does not include:
 
-- container probing, stream discovery, or codec identification;
+- container probing inside the model types; the separate probing service
+  performs it and is documented in [Media probing](MEDIA_PROBING.md);
 - decoding, encoding, demuxing, muxing, or transcoding;
 - playback, rendering, color management, or HDR processing;
 - thumbnail, waveform, proxy, or cache generation;
-- file existence checks, permission checks, hashing, or content fingerprints;
+- file existence checks, permission checks, hashing, or content fingerprints
+  inside the model types;
 - relinking UI, import UI, or automatic source replacement;
 - serialization, project files, or schema migration;
-- FFmpeg, Qt, GPU, network, or platform dependencies.
+- linking FFmpeg or depending on Qt, the GPU, the network, or platform APIs
+  inside the model.
 
 These are future layers. The model provides stable values and boundaries for
 them to use.
@@ -455,9 +461,10 @@ prevents the project model from growing a parallel media model.
   owned by their container and are invalidated by mutation or container growth.
   Do not retain them across a mutation or thread handoff.
 
-## 22. Future background probing boundary
+## 22. Background probing boundary
 
-A future analysis service should follow this boundary:
+The media model is now populated by the probing service in
+[Media probing](MEDIA_PROBING.md). That service follows this boundary:
 
 1. The owning thread copies the source identity, current path, and any existing
    metadata needed for comparison.
@@ -471,9 +478,12 @@ A future analysis service should follow this boundary:
    `MediaCatalog::setSourceAvailability()`.
 6. Validation runs again on the owning thread.
 
-This keeps file I/O, decoding, FFmpeg, and platform code out of the model and
-out of constructors. The future probing implementation must document whether it
-fills partial values, how it reports failures, and how it handles cancellation.
+This keeps file I/O, process execution, and platform code out of the model and
+out of constructors. The implemented service probes without decoding, fills only
+values it actually established, reports failures through `ProbeFailure`, and
+documents cancellation, timeouts, and caching in
+[Media probing](MEDIA_PROBING.md). It does not link FFmpeg: it runs an optional
+external `ffprobe` executable behind a backend interface.
 
 ## 23. Testing and verification
 

@@ -99,22 +99,30 @@ available.
 | Distributed with Keymist | No. It is part of the platform runtime, not a Keymist-bundled library. |
 | License text included | Not applicable. |
 
-### B.4 Planned dependencies (not integrated)
+### B.4 External tools and planned dependencies (not integrated)
 
-The following component is planned for a future module and is **not** currently
-used, linked, downloaded, or distributed by Keymist. It is listed so that the
-plan is visible, and it must not be treated as an integrated dependency.
+The following components are **not** linked, vendored, downloaded, or
+distributed by Keymist. They are listed so the boundary is visible, and they must
+not be treated as integrated dependencies.
 
-| Component | Status | Intended role | License (to be verified against the exact version) |
+| Component | Status | Role | License |
 | --- | --- | --- | --- |
-| FFmpeg | **Not integrated** | Media probing, decoding, and encoding in `src/media` | LGPL v2.1+ by default; GPL v2+ if built with `--enable-gpl` |
+| FFmpeg / ffprobe executable | **Optional external tool, not integrated** | Metadata probing in `src/media` runs `ffprobe` as a child process when the user or a package provides it. No FFmpeg library is linked. | Depends on the exact build: LGPL v2.1+ by default, GPL v2+ with `--enable-gpl`, unredistributable with `--enable-nonfree`. |
+| FFmpeg libraries | **Not integrated** | Future decoding/encoding, if ever added | Same as above; a linking decision requires a separate review. |
 
-The planned integration policy (LGPL-compatible build, no `--enable-gpl`, no
-`--enable-nonfree`, shared libraries, source distribution) is documented in
-[`docs/development/LICENSE_AUDIT.md`](docs/development/LICENSE_AUDIT.md) and
-[`docs/development/LICENSING_POLICY.md`](docs/development/LICENSING_POLICY.md).
-This entry will be replaced with a full inventory entry only after FFmpeg is
-actually integrated and its version and configure line are fixed.
+Keymist's probe adapter compiles without FFmpeg and without the executable. If
+`ffprobe` is absent, probing reports a structured backend-unavailable failure and
+the rest of the application continues normally. Keymist does not bundle, modify,
+or redistribute the tool in this task, so no FFmpeg notice is shipped with the
+Keymist binary. Anyone who later bundles a tool binary must review that binary's
+exact license and configure line and satisfy the corresponding obligations.
+
+The policy for a future FFmpeg integration (LGPL-compatible build, no
+`--enable-gpl`, no `--enable-nonfree`, shared libraries, source distribution) is
+documented in [`docs/development/LICENSE_AUDIT.md`](docs/development/LICENSE_AUDIT.md)
+and [`docs/development/LICENSING_POLICY.md`](docs/development/LICENSING_POLICY.md).
+This entry will be replaced with a full inventory entry only after an FFmpeg
+component is actually integrated and its version and configure line are fixed.
 
 ## C. License texts and notices
 

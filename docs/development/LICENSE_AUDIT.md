@@ -203,8 +203,17 @@ the applicable terms with The Qt Company.
 
 ## 4. FFmpeg licensing analysis
 
-FFmpeg is **planned, not integrated**. This section evaluates a future
-integration. Nothing here authorizes adding FFmpeg or enabling GPL or nonfree
+FFmpeg is **not linked or bundled**. The implemented metadata probing system
+runs an optional external `ffprobe` executable as a child process and parses its
+JSON output. That keeps FFmpeg code out of the Keymist binary and means the
+LGPL relocation, relinking, and source-offer obligations that would follow from
+linking do not apply to Keymist itself. The external tool remains a separate
+work with its own license; if a distribution later ships a tool binary, that
+binary's exact build and license must be audited separately. See
+[Media probing](../architecture/MEDIA_PROBING.md) for the runtime boundary.
+
+This section evaluates a possible future library integration. Nothing here
+authorizes adding FFmpeg as a linked dependency or enabling GPL or nonfree
 features.
 
 ### A. Base license
@@ -293,6 +302,30 @@ Implications for Keymist:
   distribution of any codec.
 - **Mark all codec patent questions as requiring separate, jurisdiction-specific
   legal review.** They are out of scope for this copyright audit.
+
+### E. Current probing decision (implemented)
+
+The metadata probing task chose the external-process route:
+
+- Keymist builds and runs with no FFmpeg headers, libraries, or bundled
+  binaries. The CMake target has no FFmpeg dependency.
+- `FfprobeBackend` invokes an executable named by configuration (default
+  `ffprobe`, resolved through `PATH`) as a child process with an argument vector,
+  never through a shell.
+- The tool is optional. A missing executable is a structured
+  `BackendUnavailable` / `BackendInitializationFailed` failure, not a startup
+  failure.
+- No FFmpeg license text is copied into Keymist because no FFmpeg code is
+  distributed. This is correct for the current repository and would change the
+  moment a tool binary is packaged with the application.
+- If Keymist later bundles ffprobe, the distributor must identify the exact
+  binary, its configure line, its license (LGPL vs GPL), and satisfy the
+  corresponding notice, source, and replacement obligations. That is a new
+  review, not an automatic continuation of this decision.
+- Patent obligations for codecs remain independent and unresolved.
+
+This is a risk-management decision and not legal advice. Distributing a
+commercial build that includes any FFmpeg component requires counsel review.
 
 ## 5. GoogleTest licensing analysis
 

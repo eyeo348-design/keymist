@@ -21,9 +21,18 @@ they could end up in a distributed artifact.
 It distinguishes:
 
 - **Runtime dependencies** — linked into or loaded by the application.
+- **External run-time tools** — separate executables invoked as child processes,
+  not linked or bundled by Keymist. They are not Keymist dependencies in the
+  linking sense, but a distribution that ships them must review them.
 - **Build-time dependencies** — needed to compile, but not distributed.
 - **Test-only dependencies** — used by the test suite only.
 - **Development and CI tooling** — compilers, build tools, and CI actions.
+
+The current metadata probe uses the optional external `ffprobe` executable. It is
+not linked, vendored, or downloaded, and Keymist works without it by reporting a
+backend-unavailable failure. A future packaging decision to redistribute a tool
+binary would make that binary a distributed component subject to the same
+approval, notice, and source-offer rules as a linked library.
 
 ## 2. Risk classification
 

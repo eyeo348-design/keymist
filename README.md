@@ -66,7 +66,7 @@ and pull request; see
 │   ├── app/                Entry point and application lifecycle
 │   ├── ui/                 Qt 6 Widgets (keymist_ui)
 │   ├── core/               Shared foundations (keymist_core): logging, errors
-│   ├── media/              Planned: media and FFmpeg integration
+│   ├── media/              Media metadata model and probing (keymist_media, Qt-free)
 │   ├── project/            Project data model (keymist_project, Qt-free)
 │   ├── timeline/           Planned: timeline model and editing
 │   ├── audio/              Planned: audio processing

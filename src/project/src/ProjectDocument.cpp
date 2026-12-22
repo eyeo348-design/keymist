@@ -10,10 +10,12 @@ namespace keymist::project
 ProjectDocument::ProjectDocument(core::types::ProjectId id,
                                  ProjectMetadata metadata,
                                  ProjectSettings settings,
+                                 std::vector<Sequence> sequences,
                                  MediaLibrary mediaLibrary,
                                  keymist::media::MediaCatalog mediaCatalog)
     : id_(id), metadata_(std::move(metadata)),
-      settings_(std::move(settings)), mediaLibrary_(std::move(mediaLibrary)),
+      settings_(std::move(settings)), sequences_(std::move(sequences)),
+      mediaLibrary_(std::move(mediaLibrary)),
       mediaCatalog_(std::move(mediaCatalog))
 {
 }
@@ -64,9 +66,83 @@ ProjectDocument::create(core::types::ProjectId id, ProjectMetadata metadata,
             library.error().withContext("creating project"));
     }
 
+    return create(id, std::move(metadata), std::move(settings), {},
+                  library.value(), std::move(mediaCatalog));
+}
+
+core::errors::Result<ProjectDocument>
+ProjectDocument::create(core::types::ProjectId id, ProjectMetadata metadata,
+                        ProjectSettings settings, std::vector<Sequence> sequences,
+                        MediaLibrary mediaLibrary,
+                        keymist::media::MediaCatalog mediaCatalog)
+{
+    if (!id.isValid())
+    {
+        return core::errors::Result<ProjectDocument>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid project",
+                                 "project identity must not be Nil"));
+    }
+
+    if (!metadata.isValid())
+    {
+        return core::errors::Result<ProjectDocument>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid project",
+                                 "project metadata must be valid"));
+    }
+
+    if (!settings.isValid())
+    {
+        return core::errors::Result<ProjectDocument>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid project",
+                                 "project settings must be valid"));
+    }
+
+    if (!mediaLibrary.isValid())
+    {
+        return core::errors::Result<ProjectDocument>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid project",
+                                 "media library must be valid"));
+    }
+
+    if (!mediaCatalog.isValid())
+    {
+        return core::errors::Result<ProjectDocument>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid project",
+                                 "media catalog must be valid"));
+    }
+
+    for (std::size_t index = 0; index < sequences.size(); ++index)
+    {
+        if (!sequences[index].isValid())
+        {
+            return core::errors::Result<ProjectDocument>::failure(
+                detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                     "Invalid project",
+                                     "every sequence must be valid"));
+        }
+
+        for (std::size_t other = index + 1; other < sequences.size(); ++other)
+        {
+            if (sequences[index].id() == sequences[other].id())
+            {
+                return core::errors::Result<ProjectDocument>::failure(
+                    detail::projectError(
+                        core::errors::ErrorCode::InvalidArgument,
+                        "Duplicate sequence identity",
+                        "a sequence with this identity already exists"));
+            }
+        }
+    }
+
     return core::errors::Result<ProjectDocument>::success(
         ProjectDocument(id, std::move(metadata), std::move(settings),
-                        library.value(), std::move(mediaCatalog)));
+                        std::move(sequences), std::move(mediaLibrary),
+                        std::move(mediaCatalog)));
 }
 
 core::errors::Result<ProjectDocument>
@@ -213,6 +289,16 @@ ProjectDocument::removeSequence(const core::types::SequenceId &sequenceId)
         if (iterator->id() != sequenceId)
         {
             continue;
+        }
+
+        if (!iterator->markers().empty())
+        {
+            return core::errors::Result<void>::failure(
+                detail::projectError(
+                    core::errors::ErrorCode::InvalidArgument,
+                    "Sequence is not empty",
+                    "remove the sequence's markers explicitly before removing "
+                    "it"));
         }
 
         for (const Track &track : iterator->tracks())

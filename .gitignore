@@ -103,6 +103,14 @@ desktop.ini
 *.orig
 *.rej
 
+# --- Local environment and secrets ------------------------------------------
+.env
+.env.*
+!.env.example
+
+# --- Local caches -----------------------------------------------------------
+.cache/
+
 # --- Python and virtual environments ----------------------------------------
 # Keymist is a C++ project. These rules only prevent accidental commits if a
 # local helper script or environment is used.

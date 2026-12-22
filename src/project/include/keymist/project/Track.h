@@ -2,6 +2,8 @@
 
 #include "keymist/core/errors/Result.h"
 #include "keymist/core/types/Ids.h"
+#include "keymist/core/types/TimeRange.h"
+#include "keymist/core/types/TimeValue.h"
 #include "keymist/project/Clip.h"
 #include "keymist/project/ProjectTypes.h"
 
@@ -81,6 +83,16 @@ public:
     {
         return clips_;
     }
+
+    // Half-open end of the last clip on this track. Disabled clips still occupy
+    // timeline space. Returns zero for an empty track.
+    [[nodiscard]] core::types::TimeValue contentEnd() const noexcept;
+
+    // Implicit gaps between clips in this track, sorted by time. Gaps are not
+    // stored objects: they are intervals inside [0, contentEnd()) that no clip
+    // covers. Overlapping clips are treated as a union, so an overlap never
+    // produces a gap. A disabled clip still occupies its range.
+    [[nodiscard]] std::vector<core::types::TimeRange> gaps() const;
 
     [[nodiscard]] bool isValid() const noexcept;
 

@@ -6,10 +6,11 @@ beyond. Today the repository contains the application shell and lifecycle, the
 Qt Widgets main window and application settings dialog, the application
 configuration service, the `keymist_core` logging, error-handling, core-type,
 UUID, timebase, and frame-rate/video-standards foundations, the Qt-independent
-in-memory `keymist_project` domain model, the Qt-independent `keymist_media`
-source and metadata model with its probing service, and the toolchain check; the
-design will be refined through architecture decision records as modules are
-implemented.
+in-memory `keymist_project` domain model with its timeline data model, the
+Qt-independent `keymist_project_io` project-file library, the Qt-independent
+`keymist_media` source and metadata model with its probing service, and the
+toolchain check; the design will be refined through architecture decision records
+as modules are implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -32,8 +33,9 @@ The physical directory layout, header conventions, and dependency rules are in
 | `src/app` | Composition root: application startup, wiring, and global lifecycle. The state machine, startup order, shutdown, and exit codes are described in [Application lifecycle](APPLICATION_LIFECYCLE.md). Application preferences, their INI backend, and the non-visual settings draft are described in [Application configuration](APPLICATION_CONFIGURATION.md). |
 | `src/core` | Shared foundations. The thread-safe logging system, centralized error handling, Qt-independent core value types, the RFC 9562 UUID system, the exact timebase system, and the frame-rate/video-standards system are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), [Timebase system](TIMEBASE_SYSTEM.md), and [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md). |
 | `src/media` | Qt-independent media source and technical metadata model: stable source identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, and validation. A Qt-free probing service inspects container and stream headers through an optional external `ffprobe` executable and normalizes the result. It does not decode, play, render, or serialize. See [Media data model](MEDIA_DATA_MODEL.md) and [Media probing](MEDIA_PROBING.md). |
-| `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, media assets, bins, and validation. Qt-free and filesystem-free. Project media assets reference `keymist_media` sources by identity. Serialization and persistence are future work. See [Project data model](PROJECT_DATA_MODEL.md). |
-| `src/timeline` | Timeline data model, tracks, clips, and editing operations. |
+| `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, and validation. Qt-free and filesystem-free. Project media assets reference `keymist_media` sources by identity. See [Project data model](PROJECT_DATA_MODEL.md) and [Timeline data model](TIMELINE_DATA_MODEL.md). |
+| `src/project_io` | Project-file persistence: strict JSON schema, deterministic writer, transactional loader, version checks, resource limits, media path resolution, and atomic save. Constructs and validates `keymist_project` values and never touches media. See [Project serialization](PROJECT_SERIALIZATION.md). |
+| `src/timeline` | Reserved for future timeline editing operations, undo/redo, and time mapping layered on the project-owned timeline data. No separate timeline data model is introduced here. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
 | `src/audio` | Audio mixing, sample conversion, and monitoring. |
 | `src/ui` | Qt Widgets interface and view models; currently the `keymist_ui` main window and application settings dialog. See [Application settings UI](APPLICATION_SETTINGS_UI.md). |
@@ -41,15 +43,16 @@ The physical directory layout, header conventions, and dependency rules are in
 ## Intended dependency direction
 
 ```text
-app           -> ui, configuration, project, media, timeline, audio, effects, core
+app           -> ui, configuration, project_io, project, media, timeline, audio, effects, core
 ui            -> configuration, core (and later model modules through public headers)
 configuration -> core
+project_io    -> project, media, core
 project       -> media, core
 media         -> core
-timeline -> core
-audio    -> core
-effects  -> core
-core     -> C++ standard library only
+timeline      -> project, core
+audio         -> core
+effects       -> core
+core          -> C++ standard library only
 ```
 
 - `core` has no dependencies on other Keymist modules and does not depend on Qt
@@ -61,7 +64,14 @@ core     -> C++ standard library only
   remain future work and would require their own licensing and architecture
   review.
 - `project` depends on `media` for source identity and availability, and on
-  `core` for shared value types. `media` never depends on `project`.
+  `core` for shared value types. `media` never depends on `project`. The domain
+  stays free of JSON and filesystem code.
+- `project_io` owns project persistence and depends on `project`, `media`, and
+  `core`. It is a boundary around the domain; no domain module depends on it.
+  Saving and loading construct and validate ordinary domain values.
+- Timeline placement, tracks, clips, markers, link groups, gaps, and duration are
+  owned by `project`. A future `timeline` module will hold editing operations and
+  depend on `project`; it will not create a second sequence/track/clip model.
 - `timeline`, `effects`, and `audio` operate on data models, not widgets.
 - `ui` may depend on `configuration` and the model modules; model modules and
   `configuration` never depend on `ui`.
@@ -80,10 +90,11 @@ not a commitment. The detailed rules are in
 
 Decoding, playback, and export will need a clear separation between the user
 interface thread and worker threads. The threading model, frame formats, color
-handling, and rendering approach are deliberately left open until the first
-media and timeline designs exist. The project model itself is a single-owner
-value with no internal locking; concurrent reads are safe only while no thread
-is mutating it. Background media analysis copies its inputs, works off-thread,
+handling, and rendering approach are deliberately left open; the media and
+timeline data models define persistent data, not rendering or playback. The
+project model itself is a single-owner value with no internal locking;
+concurrent reads are safe only while no thread is mutating it. Background media
+analysis copies its inputs, works off-thread,
 and returns values to the owning thread. The probe service provides the bounded
 worker pool, per-file timeout, cancellation, and progress reporting described in
 [Media probing](MEDIA_PROBING.md); it never mutates a project or catalog.
@@ -92,7 +103,8 @@ worker pool, per-file timeout, cancellation, and progress reporting described in
 
 - Which FFmpeg distribution and build configuration satisfies the project's
   licensing and platform requirements?
-- Which project file format should persist timelines and effects?
+- When do effects, keyframes, nested sequences, and audio routing need a project
+  format minor or major version bump?
 - What is the minimum Qt platform integration needed for GPU-accelerated
   preview?
 - How are effects versioned so existing projects survive updates?

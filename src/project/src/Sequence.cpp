@@ -60,7 +60,8 @@ Sequence::create(std::string name, core::video::SequenceConfig config)
 
 bool Sequence::isValid() const noexcept
 {
-    if (!id_.isValid() || !isValidObjectName(name_) || !config_.isValid())
+    if (!id_.isValid() || !isValidObjectName(name_) || !config_.isValid() ||
+        (explicitEnd_.has_value() && explicitEnd_->isNegative()))
     {
         return false;
     }
@@ -73,7 +74,35 @@ bool Sequence::isValid() const noexcept
         }
     }
 
+    for (const Marker &marker : markers_)
+    {
+        if (!marker.isValid())
+        {
+            return false;
+        }
+    }
+
     return true;
+}
+
+core::types::TimeValue Sequence::contentEnd() const noexcept
+{
+    core::types::TimeValue result{};
+
+    for (const Track &track : tracks_)
+    {
+        if (track.contentEnd() > result)
+        {
+            result = track.contentEnd();
+        }
+    }
+
+    return result;
+}
+
+core::types::TimeValue Sequence::duration() const noexcept
+{
+    return explicitEnd_.value_or(contentEnd());
 }
 
 core::errors::Result<void> Sequence::rename(std::string name)
@@ -102,6 +131,94 @@ Sequence::setConfig(core::video::SequenceConfig config)
 
     config_ = config;
     return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void>
+Sequence::setExplicitEnd(std::optional<core::types::TimeValue> end)
+{
+    if (end.has_value() && end->isNegative())
+    {
+        return core::errors::Result<void>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid sequence duration",
+                                 "explicit sequence end must not be negative"));
+    }
+
+    explicitEnd_ = end;
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Sequence::addMarker(Marker marker)
+{
+    if (!marker.isValid())
+    {
+        return core::errors::Result<void>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid marker",
+                                 "marker must be valid before it is added"));
+    }
+
+    for (const Marker &existing : markers_)
+    {
+        if (existing.id() == marker.id())
+        {
+            return core::errors::Result<void>::failure(
+                detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                     "Duplicate marker identity",
+                                     "a marker with this identity already exists "
+                                     "in the sequence"));
+        }
+    }
+
+    markers_.push_back(std::move(marker));
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void>
+Sequence::removeMarker(const core::types::MarkerId &markerId)
+{
+    for (auto iterator = markers_.begin(); iterator != markers_.end();
+         ++iterator)
+    {
+        if (iterator->id() == markerId)
+        {
+            markers_.erase(iterator);
+            return core::errors::Result<void>::success();
+        }
+    }
+
+    return core::errors::Result<void>::failure(
+        detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                             "Unknown marker",
+                             "no marker with this identity exists in the "
+                             "sequence"));
+}
+
+const Marker *
+Sequence::findMarker(const core::types::MarkerId &markerId) const noexcept
+{
+    for (const Marker &marker : markers_)
+    {
+        if (marker.id() == markerId)
+        {
+            return &marker;
+        }
+    }
+
+    return nullptr;
+}
+
+Marker *Sequence::findMarker(const core::types::MarkerId &markerId) noexcept
+{
+    for (Marker &marker : markers_)
+    {
+        if (marker.id() == markerId)
+        {
+            return &marker;
+        }
+    }
+
+    return nullptr;
 }
 
 core::errors::Result<void> Sequence::addTrack(Track track)

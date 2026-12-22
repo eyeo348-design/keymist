@@ -142,6 +142,10 @@ ErrorCategory defaultCategoryFor(ErrorCode code) noexcept
     case ErrorCode::FileWriteFailed:
         return ErrorCategory::FileSystem;
     case ErrorCode::InvalidProject:
+    case ErrorCode::ProjectFileInvalid:
+    case ErrorCode::ProjectFileUnsupportedVersion:
+    case ErrorCode::ProjectFileTooLarge:
+    case ErrorCode::ProjectFileResourceLimit:
         return ErrorCategory::Project;
     case ErrorCode::UnsupportedMediaFormat:
     case ErrorCode::MediaProbeBackendUnavailable:
@@ -184,6 +188,10 @@ ErrorSeverity defaultSeverityFor(ErrorCode code) noexcept
     case ErrorCode::FileReadFailed:
     case ErrorCode::FileWriteFailed:
     case ErrorCode::InvalidProject:
+    case ErrorCode::ProjectFileInvalid:
+    case ErrorCode::ProjectFileUnsupportedVersion:
+    case ErrorCode::ProjectFileTooLarge:
+    case ErrorCode::ProjectFileResourceLimit:
     case ErrorCode::UnsupportedMediaFormat:
     case ErrorCode::MediaProbeBackendUnavailable:
     case ErrorCode::MediaProbeBackendFailure:

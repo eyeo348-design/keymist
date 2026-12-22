@@ -49,6 +49,8 @@ template class StrongId<detail::MediaIdTag>;
 template class StrongId<detail::MediaSourceIdTag>;
 template class StrongId<detail::TrackIdTag>;
 template class StrongId<detail::ClipIdTag>;
+template class StrongId<detail::MarkerIdTag>;
+template class StrongId<detail::LinkGroupIdTag>;
 template class StrongId<detail::EffectIdTag>;
 template class StrongId<detail::KeyframeIdTag>;
 template class StrongId<detail::SequenceIdTag>;

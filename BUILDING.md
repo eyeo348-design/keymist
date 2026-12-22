@@ -12,9 +12,10 @@ at the end.
 
 Keymist is an independent, cross-platform desktop video editor. Version 0.1.0 is
 a pre-alpha foundation: it builds a minimal Qt 6 Widgets application plus the
-core logging and error-handling libraries. There is **no** editing, playback,
-timeline, effects, or rendering functionality yet, and FFmpeg is **not**
-integrated.
+core, media, project, and project-file libraries. There is **no** editing,
+playback, timeline UI, effects, or rendering functionality yet, and FFmpeg is
+**not** integrated. In-memory projects can be saved, reopened, and validated as
+UTF-8 JSON.
 
 | Item | Value |
 | --- | --- |
@@ -134,6 +135,7 @@ Only the directories that exist are listed.
 │   ├── ui/                 keymist_ui: Qt 6 Widgets interface
 │   ├── media/              keymist_media: Qt-free media source and metadata model
 │   ├── project/            keymist_project: Qt-free in-memory project data model
+│   ├── project_io/         keymist_project_io: Qt-free JSON project save/load
 │   ├── timeline/           Planned: timeline model and editing (no code yet)
 │   ├── audio/              Planned: audio processing (no code yet)
 │   └── effects/            Planned: effects (no code yet)
@@ -143,6 +145,7 @@ Only the directories that exist are listed.
 │   ├── core/               GoogleTest suites for keymist_core
 │   ├── media/              GoogleTest suites for keymist_media
 │   ├── project/            GoogleTest suites for the project data model
+│   ├── project_io/         GoogleTest suites for project files and media paths
 │   └── app/                GoogleTest suites for the lifecycle and application settings
 ├── resources/              Qt resources (about.txt, resources.qrc; asset dirs reserved)
 ├── licenses/third_party/   Third-party license texts
@@ -334,6 +337,9 @@ becomes its own CTest entry.
   `-DKEYMIST_BUILD_TESTS=OFF` and GoogleTest is never fetched or linked.
 - The core and lifecycle suites are Qt-independent and headless: they do not
   create a window or need a display.
+- The media, project, and project-file suites are Qt-independent and use only
+  in-memory values and temporary directories. Project-file tests never open real
+  media.
 - The configuration suite links Qt Core for `QSettings` but is also headless; it
   does not create a `QApplication` or a window. It is built only when
   `KEYMIST_BUILD_APP=ON`.

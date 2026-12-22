@@ -2,6 +2,7 @@
 
 #include "ProjectError.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace keymist::project
@@ -66,13 +67,78 @@ bool Track::isValid() const noexcept
 
     for (const Clip &clip : clips_)
     {
-        if (!clip.isValid())
+        if (!clip.isValid() ||
+            !isClipTypeCompatibleWith(clip.type(), type_))
         {
             return false;
         }
     }
 
     return true;
+}
+
+core::types::TimeValue Track::contentEnd() const noexcept
+{
+    core::types::TimeValue result{};
+
+    for (const Clip &clip : clips_)
+    {
+        if (clip.isValid() && clip.timelineEnd() > result)
+        {
+            result = clip.timelineEnd();
+        }
+    }
+
+    return result;
+}
+
+std::vector<core::types::TimeRange> Track::gaps() const
+{
+    std::vector<const Clip *> ordered;
+    ordered.reserve(clips_.size());
+
+    for (const Clip &clip : clips_)
+    {
+        if (clip.isValid())
+        {
+            ordered.push_back(&clip);
+        }
+    }
+
+    std::sort(ordered.begin(), ordered.end(),
+              [](const Clip *lhs, const Clip *rhs)
+              {
+                  if (lhs->timelineStart() != rhs->timelineStart())
+                  {
+                      return lhs->timelineStart() < rhs->timelineStart();
+                  }
+
+                  return lhs->id() < rhs->id();
+              });
+
+    std::vector<core::types::TimeRange> result;
+    core::types::TimeValue cursor{};
+
+    for (const Clip *clip : ordered)
+    {
+        if (clip->timelineStart() > cursor)
+        {
+            const auto gap =
+                core::types::TimeRange::fromBounds(cursor, clip->timelineStart());
+
+            if (gap)
+            {
+                result.push_back(gap.value());
+            }
+        }
+
+        if (clip->timelineEnd() > cursor)
+        {
+            cursor = clip->timelineEnd();
+        }
+    }
+
+    return result;
 }
 
 core::errors::Result<void> Track::rename(std::string name)
@@ -110,6 +176,15 @@ core::errors::Result<void> Track::addClip(Clip clip)
             detail::projectError(core::errors::ErrorCode::InvalidArgument,
                                  "Invalid clip",
                                  "clip must be valid before it is added"));
+    }
+
+    if (!isClipTypeCompatibleWith(clip.type(), type_))
+    {
+        return core::errors::Result<void>::failure(
+            detail::projectError(
+                core::errors::ErrorCode::InvalidArgument,
+                "Incompatible clip",
+                "clip type must match the track type"));
     }
 
     for (const Clip &existing : clips_)

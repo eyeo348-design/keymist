@@ -1,10 +1,15 @@
 #include "keymist/project/ProjectValidation.h"
 
+#include "keymist/core/types/TimeValue.h"
 #include "keymist/media/MediaTypes.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace keymist::project
 {
@@ -23,6 +28,34 @@ void addIssue(ValidationReport &report, ValidationSeverity severity,
 {
     report.add(ValidationIssue{severity, code, std::move(message),
                                std::move(objectId), std::move(context)});
+}
+
+void validateMarkers(const std::vector<Marker> &markers,
+                     const std::string &ownerContext, ValidationReport &report)
+{
+    for (std::size_t index = 0; index < markers.size(); ++index)
+    {
+        const Marker &marker = markers[index];
+
+        if (!marker.isValid())
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::InvalidMarker,
+                     "marker violates its invariants", idText(marker.id()),
+                     ownerContext);
+        }
+
+        for (std::size_t other = index + 1; other < markers.size(); ++other)
+        {
+            if (marker.id().isValid() && marker.id() == markers[other].id())
+            {
+                addIssue(report, ValidationSeverity::Fatal,
+                         ValidationCode::DuplicateMarkerId,
+                         "duplicate marker identity", idText(marker.id()),
+                         ownerContext);
+            }
+        }
+    }
 }
 
 void validateMediaCatalog(const keymist::media::MediaCatalog &catalog,
@@ -256,6 +289,34 @@ void validateClip(const Clip &clip, const MediaLibrary &library,
                  "clip violates its invariants", idText(clip.id()),
                  trackContext);
     }
+    else
+    {
+        constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+        const std::int64_t start = clip.timelineStart().ticks();
+        const std::int64_t duration = clip.sourceDuration().ticks();
+
+        if (start > 0 && duration > kMax - start)
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::TimelineRangeOverflow,
+                     "clip timeline range exceeds the representable maximum",
+                     idText(clip.id()), trackContext);
+        }
+    }
+
+    validateMarkers(clip.markers(), trackContext, report);
+
+    for (const Marker &marker : clip.markers())
+    {
+        if (marker.isValid() &&
+            !clip.sourceRange().contains(marker.position()))
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::ClipMarkerOutOfRange,
+                     "clip marker lies outside the clip's source range",
+                     idText(marker.id()), trackContext);
+        }
+    }
 
     const MediaAsset *asset = library.findAsset(clip.mediaId());
 
@@ -299,7 +360,17 @@ void validateClips(const Track &track, const MediaLibrary &library,
 
     for (std::size_t index = 0; index < clips.size(); ++index)
     {
-        validateClip(clips[index], library, catalog, trackContext, report);
+        const Clip &clip = clips[index];
+        validateClip(clip, library, catalog, trackContext, report);
+
+        if (clip.isValid() &&
+            !isClipTypeCompatibleWith(clip.type(), track.type()))
+        {
+            addIssue(report, ValidationSeverity::Error,
+                     ValidationCode::IncompatibleClipType,
+                     "clip type does not match the owning track type",
+                     idText(clip.id()), trackContext);
+        }
 
         for (std::size_t other = index + 1; other < clips.size(); ++other)
         {
@@ -353,6 +424,87 @@ void validateClips(const Track &track, const MediaLibrary &library,
     }
 }
 
+void validateLinkGroups(const Sequence &sequence,
+                        const std::string &sequenceContext,
+                        ValidationReport &report)
+{
+    struct LinkMember
+    {
+        const Track *track = nullptr;
+        const Clip *clip = nullptr;
+    };
+
+    std::map<core::types::LinkGroupId, std::vector<LinkMember>> groups;
+
+    for (const Track &track : sequence.tracks())
+    {
+        for (const Clip &clip : track.clips())
+        {
+            if (!clip.linkGroup().has_value())
+            {
+                continue;
+            }
+
+            const core::types::LinkGroupId &groupId = *clip.linkGroup();
+
+            if (!groupId.isValid())
+            {
+                addIssue(report, ValidationSeverity::Error,
+                         ValidationCode::InvalidLinkGroup,
+                         "clip has an invalid link group identity",
+                         idText(clip.id()), sequenceContext);
+                continue;
+            }
+
+            groups[groupId].push_back(LinkMember{&track, &clip});
+        }
+    }
+
+    for (const auto &[groupId, members] : groups)
+    {
+        const std::string context =
+            sequenceContext + ", link group " + idText(groupId);
+
+        if (members.size() < 2)
+        {
+            addIssue(report, ValidationSeverity::Warning,
+                     ValidationCode::IncompleteLinkGroup,
+                     "link group contains fewer than two clips",
+                     idText(groupId), sequenceContext);
+        }
+
+        const Clip &first = *members.front().clip;
+
+        for (std::size_t index = 0; index < members.size(); ++index)
+        {
+            const Clip &clip = *members[index].clip;
+
+            if (clip.timelineStart() != first.timelineStart() ||
+                clip.timelineEnd() != first.timelineEnd())
+            {
+                addIssue(report, ValidationSeverity::Warning,
+                         ValidationCode::LinkedClipsOutOfSync,
+                         "linked clips do not share the same timeline start and "
+                         "duration",
+                         idText(clip.id()), context);
+            }
+
+            for (std::size_t other = index + 1; other < members.size();
+                 ++other)
+            {
+                if (members[index].track->id() == members[other].track->id())
+                {
+                    addIssue(report, ValidationSeverity::Error,
+                             ValidationCode::LinkGroupDuplicateTrack,
+                             "link group contains more than one clip on the "
+                             "same track",
+                             idText(members[other].clip->id()), context);
+                }
+            }
+        }
+    }
+}
+
 void validateSequences(const ProjectDocument &project,
                        ValidationReport &report)
 {
@@ -382,6 +534,28 @@ void validateSequences(const ProjectDocument &project,
                      "sequence violates its invariants",
                      idText(sequence.id()));
         }
+
+        if (sequence.explicitEnd().has_value())
+        {
+            const core::types::TimeValue explicitEnd = *sequence.explicitEnd();
+
+            if (explicitEnd.isNegative())
+            {
+                addIssue(report, ValidationSeverity::Error,
+                         ValidationCode::InvalidSequenceEnd,
+                         "explicit sequence end must not be negative",
+                         idText(sequence.id()), sequenceContext);
+            }
+            else if (explicitEnd < sequence.contentEnd())
+            {
+                addIssue(report, ValidationSeverity::Warning,
+                         ValidationCode::ContentBeyondSequenceEnd,
+                         "clip content extends beyond the explicit sequence end",
+                         idText(sequence.id()), sequenceContext);
+            }
+        }
+
+        validateMarkers(sequence.markers(), sequenceContext, report);
 
         for (std::size_t other = sequenceIndex + 1; other < sequences.size();
              ++other)
@@ -442,6 +616,8 @@ void validateSequences(const ProjectDocument &project,
 
             validateClips(track, library, catalog, trackContext, report);
         }
+
+        validateLinkGroups(sequence, sequenceContext, report);
     }
 }
 

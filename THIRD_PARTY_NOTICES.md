@@ -41,6 +41,10 @@ Summary:
 | GoogleTest | 1.14.0 | `BSD-3-Clause` | Test only | No |
 | Threads | Platform runtime | Not a separately licensed component | Build and runtime | No (platform runtime) |
 
+The project-file JSON reader and writer in `src/project_io/` are original Keymist
+code and add no third-party serialization or JSON dependency. No media decoder,
+archive library, compression library, or database is linked.
+
 The remainder of this section gives the full entry for each component.
 
 ### B.1 Qt 6 — Core, Gui, Widgets

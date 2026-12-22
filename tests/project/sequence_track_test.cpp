@@ -15,6 +15,7 @@ namespace
 
 using keymist::core::types::TimeValue;
 using keymist::project::Clip;
+using keymist::project::ClipType;
 using keymist::project::Sequence;
 using keymist::project::test_support::makeClip;
 using keymist::project::test_support::makeConfig;
@@ -85,8 +86,9 @@ TEST(Track, RejectsDuplicateClipIdentityAndInvalidClip)
 
     EXPECT_TRUE(track.addClip(clip));
 
-    const auto duplicate = Clip::create(clip.id(), mediaId, TimeValue::fromTicks(100),
-                                        clip.sourceRange());
+    const auto duplicate =
+        Clip::create(clip.id(), mediaId, ClipType::Video,
+                     TimeValue::fromTicks(100), clip.sourceRange());
     ASSERT_TRUE(duplicate);
     EXPECT_FALSE(track.addClip(duplicate.value()).hasValue());
 

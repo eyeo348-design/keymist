@@ -57,6 +57,42 @@ MediaLibrary::create(core::types::MediaBinId rootBinId, std::string rootBinName)
         MediaLibrary(rootBinId, std::move(bins)));
 }
 
+core::errors::Result<MediaLibrary>
+MediaLibrary::create(core::types::MediaBinId rootBinId,
+                     std::vector<MediaBin> bins,
+                     std::vector<MediaAsset> assets)
+{
+    if (!rootBinId.isValid())
+    {
+        return core::errors::Result<MediaLibrary>::failure(
+            libraryError("Invalid media library",
+                         "root bin identity must not be Nil"));
+    }
+
+    const auto rootCount = std::count_if(
+        bins.begin(), bins.end(),
+        [](const MediaBin &bin) noexcept { return bin.isRoot(); });
+
+    if (rootCount != 1)
+    {
+        return core::errors::Result<MediaLibrary>::failure(
+            libraryError("Invalid media library",
+                         "exactly one root bin is required"));
+    }
+
+    MediaLibrary library(rootBinId, std::move(bins));
+    library.assets_ = std::move(assets);
+
+    if (!library.isValid())
+    {
+        return core::errors::Result<MediaLibrary>::failure(
+            libraryError("Invalid media library",
+                         "bins or assets violate library invariants"));
+    }
+
+    return core::errors::Result<MediaLibrary>::success(std::move(library));
+}
+
 const MediaBin *MediaLibrary::findBin(const core::types::MediaBinId &binId) const
     noexcept
 {

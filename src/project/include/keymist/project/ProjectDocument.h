@@ -20,8 +20,9 @@ namespace keymist::project
 // A ProjectDocument owns the project identity, descriptive metadata, project
 // settings, every sequence, and the media library (bins and media assets).
 // Nothing in this class reads or writes a project file, touches source media,
-// uses Qt, or depends on the UI. Serialization, probing, relinking, playback,
-// and editing operations live in other layers.
+// uses Qt, or depends on the UI. Project-file serialization lives in
+// keymist_project_io; probing, relinking, playback, and editing operations live
+// in other layers.
 //
 // The document is a mutable value owned by one thread at a time. It contains no
 // global state and no observers. Callers that need a dirty flag or undo history
@@ -37,6 +38,15 @@ public:
     create(core::types::ProjectId id, ProjectMetadata metadata,
            ProjectSettings settings, keymist::media::MediaCatalog mediaCatalog = {},
            std::string rootBinName = "Media");
+
+    // Full factory for loaded data and tests. Every component is validated and
+    // sequence identities must be unique. The media library is adopted as given;
+    // it is never rebuilt from names, so bin and asset identities are preserved.
+    [[nodiscard]] static core::errors::Result<ProjectDocument>
+    create(core::types::ProjectId id, ProjectMetadata metadata,
+           ProjectSettings settings, std::vector<Sequence> sequences,
+           MediaLibrary mediaLibrary,
+           keymist::media::MediaCatalog mediaCatalog);
 
     [[nodiscard]] static core::errors::Result<ProjectDocument>
     create(ProjectMetadata metadata, ProjectSettings settings,
@@ -119,7 +129,8 @@ public:
 
 private:
     ProjectDocument(core::types::ProjectId id, ProjectMetadata metadata,
-                    ProjectSettings settings, MediaLibrary mediaLibrary,
+                    ProjectSettings settings, std::vector<Sequence> sequences,
+                    MediaLibrary mediaLibrary,
                     keymist::media::MediaCatalog mediaCatalog);
 
     core::types::ProjectId id_{};

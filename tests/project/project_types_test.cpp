@@ -12,6 +12,9 @@ namespace
 
 using keymist::core::errors::ErrorCode;
 using keymist::core::types::MediaBinId;
+using keymist::project::ClipType;
+using keymist::project::isClipTypeCompatibleWith;
+using keymist::project::isKnownClipType;
 using keymist::project::isKnownTrackType;
 using keymist::project::isValidObjectName;
 using keymist::project::kMaxObjectNameLength;
@@ -59,12 +62,24 @@ TEST(ProjectTypes, StringFormsCoverEveryKnownValue)
 {
     EXPECT_EQ(toString(TrackType::Video), "Video");
     EXPECT_EQ(toString(TrackType::Audio), "Audio");
+    EXPECT_EQ(toString(ClipType::Video), "Video");
+    EXPECT_EQ(toString(ClipType::Audio), "Audio");
 }
 
 TEST(ProjectTypes, EnumPredicatesAcceptKnownValues)
 {
     EXPECT_TRUE(isKnownTrackType(TrackType::Video));
     EXPECT_TRUE(isKnownTrackType(TrackType::Audio));
+    EXPECT_TRUE(isKnownClipType(ClipType::Video));
+    EXPECT_TRUE(isKnownClipType(ClipType::Audio));
+}
+
+TEST(ProjectTypes, ClipAndTrackTypesMustAgree)
+{
+    EXPECT_TRUE(isClipTypeCompatibleWith(ClipType::Video, TrackType::Video));
+    EXPECT_TRUE(isClipTypeCompatibleWith(ClipType::Audio, TrackType::Audio));
+    EXPECT_FALSE(isClipTypeCompatibleWith(ClipType::Video, TrackType::Audio));
+    EXPECT_FALSE(isClipTypeCompatibleWith(ClipType::Audio, TrackType::Video));
 }
 
 TEST(ProjectTypes, MediaBinIdentityIsStableAndDistinct)

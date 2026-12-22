@@ -34,6 +34,14 @@ struct ClipIdTag final
 {
 };
 
+struct MarkerIdTag final
+{
+};
+
+struct LinkGroupIdTag final
+{
+};
+
 struct EffectIdTag final
 {
 };
@@ -115,6 +123,8 @@ using MediaId = StrongId<detail::MediaIdTag>;
 using MediaSourceId = StrongId<detail::MediaSourceIdTag>;
 using TrackId = StrongId<detail::TrackIdTag>;
 using ClipId = StrongId<detail::ClipIdTag>;
+using MarkerId = StrongId<detail::MarkerIdTag>;
+using LinkGroupId = StrongId<detail::LinkGroupIdTag>;
 using EffectId = StrongId<detail::EffectIdTag>;
 using KeyframeId = StrongId<detail::KeyframeIdTag>;
 using SequenceId = StrongId<detail::SequenceIdTag>;

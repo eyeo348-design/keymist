@@ -2,8 +2,19 @@
 
 This document describes the in-memory project model implemented by the
 `keymist_project` library. It is a design and architecture reference, not a
-promise that project files, media import, relinking, or timeline editing exist.
-Those features are listed explicitly under "Not implemented" where relevant.
+promise that media import, relinking, or timeline editing exist. Those features
+are listed explicitly under "Not implemented" where relevant.
+
+Project persistence is implemented separately by the `keymist_project_io`
+library. The domain model stays free of JSON and filesystem code; the file
+format, version policy, safe save, and transactional load are described in
+[Project serialization](PROJECT_SERIALIZATION.md).
+
+The timeline placement, duration, marker, link-group, and timeline-validation
+details are described separately in
+[Timeline data model](TIMELINE_DATA_MODEL.md). This document covers the
+surrounding project, media library, metadata, settings, and general validation
+model.
 
 ## 1. Purpose and scope
 
@@ -22,10 +33,12 @@ registries, observers, or plugin points without a current use.
 
 ## 2. Non-goals
 
-The following are outside this module and are not implemented:
+The following are outside this module and are not implemented here:
 
-- Project file format, serialization, deserialization, schema migration, and
-  autosave.
+- Project file format, serialization, deserialization, and schema migration.
+  These live in `keymist_project_io`; see
+  [Project serialization](PROJECT_SERIALIZATION.md). Autosave, recovery
+  sessions, and backup management are not implemented anywhere.
 - Media import, probing, thumbnail generation, decoding, playback, and relinking
   UI or filesystem scanning.
 - Timeline editing operations such as trimming, splitting, ripple edits, and
@@ -39,17 +52,19 @@ that is still changing.
 
 ## 3. Module and dependency boundaries
 
-`keymist_project` is a static library that depends only on `keymist_core` and
-the shared compile options.
+`keymist_project` is a static library that depends on `keymist_core`,
+`keymist_media` for source identity and technical metadata, and the shared
+compile options.
 
 ```text
 keymist_core
     ^
-    |
-keymist_project        (Qt-free, no UI, no media I/O)
+keymist_media
+    ^
+keymist_project        (Qt-free project and timeline data, no media I/O)
     ^
     |
-future project loader, importer, timeline editor, and UI
+future project loader, importer, timeline operations, editor, and UI
 ```
 
 The module does not include Qt headers, FFmpeg, platform media APIs, or any
@@ -75,7 +90,9 @@ classDiagram
     ProjectDocument *-- Sequence
 
     Sequence *-- Track
+    Sequence *-- Marker : sequence markers
     Track *-- Clip
+    Clip *-- Marker : clip markers
 
     MediaLibrary *-- MediaBin
     MediaLibrary *-- MediaAsset
@@ -84,6 +101,7 @@ classDiagram
     MediaSource *-- MediaStream
 
     Clip --> MediaAsset : references by MediaId
+    Clip --> LinkGroupId : optional link relationship
     MediaAsset --> MediaBin : belongs to one bin
     MediaAsset --> MediaSource : references by MediaSourceId
     MediaBin --> MediaBin : optional parent
@@ -92,6 +110,7 @@ classDiagram
     Sequence --> SequenceId
     Track --> TrackId
     Clip --> ClipId
+    Marker --> MarkerId
     MediaAsset --> MediaId
     MediaBin --> MediaBinId
     MediaSource --> MediaSourceId
@@ -121,6 +140,8 @@ Every project-owned object has an RFC 9562 UUID-backed strong identifier from
 | Sequence | `SequenceId` |
 | Track | `TrackId` |
 | Clip | `ClipId` |
+| Marker | `MarkerId` |
+| Link group | `LinkGroupId` (relationship key, not an owned object) |
 | Media asset | `MediaId` |
 | Media bin | `MediaBinId` |
 | Media source | `MediaSourceId` (owned by the media module, stored in `MediaCatalog`) |
@@ -156,7 +177,9 @@ It provides:
 - `createEmpty()` for a new project with a generated identity, default metadata,
   default settings, an empty root media bin, and an empty media catalog.
 - `create()` for explicit identity, metadata, settings, and an optional media
-  catalog, used by tests and future loaders.
+  catalog, used by tests and by `keymist_project_io`. The full overload also
+  adopts a sequence list and a complete media library so loaded identities are
+  preserved.
 - `addSequence()`, `removeSequence()`, and `findSequence()`.
 - `setMetadata()` and `setSettings()`.
 - Access to the media library for bin and asset operations.
@@ -186,9 +209,10 @@ Wall-clock timestamps are metadata only. They are not editing time, not media
 timestamps, and never identities. `TimeValue` remains the only editing-time
 representation.
 
-`kProjectFormatVersion` is currently `1.0.0`. It exists so a future loader can
-recognize the document version. No loader or writer is implemented, and the
-constant does not by itself define a file format.
+`kProjectFormatVersion` is currently `1.0.0`. It is the version stored by the
+project file format and checked by `keymist_project_io`; the constant by itself
+does not define the schema. See
+[Project serialization](PROJECT_SERIALIZATION.md).
 
 `modifiedAt` cannot precede `createdAt`. Update methods return a new value or an
 error instead of mutating through hidden setters.
@@ -219,6 +243,8 @@ A `Sequence` owns:
 - A display name.
 - Its own `video::SequenceConfig`.
 - A collection of tracks.
+- Sequence markers with stable `MarkerId`s.
+- An optional user-defined end.
 
 A project can contain multiple sequences with independent configurations. Track
 order is explicit and independent of the track vector's position.
@@ -227,6 +253,17 @@ order is explicit and independent of the track vector's position.
 `(type, order)` pair. `removeTrack()` rejects a track that still contains clips.
 `setConfig()` changes the sequence format without touching clip times, and
 `rename()` changes only the label.
+
+`contentEnd()` is the latest clip end across all tracks and is never stored.
+`explicitEnd()` is an optional user-defined end. `duration()` is the explicit
+end when set, otherwise `contentEnd()`; the playback range is
+`[0, duration())`. Content beyond an explicit end is preserved and reported by
+validation. `addMarker()` and `removeMarker()` manage sequence markers without
+changing clip data. Removing a sequence that still has markers or clips is
+rejected so content is not discarded silently.
+
+The complete timing, marker, gap, link-group, and overlap rules are in
+[Timeline data model](TIMELINE_DATA_MODEL.md).
 
 ## 10. Tracks
 
@@ -242,11 +279,19 @@ A `Track` belongs to exactly one sequence and has:
 Video and audio tracks form separate stacks, so a video track and an audio track
 may both use order `0`. Two tracks of the same type may not share an order.
 
+Every clip must match the track type. A video clip cannot be added to an audio
+track, and an audio clip cannot be added to a video track.
+
 Muting is meaningful only for audio tracks; a video track rejects `setMuted(true)`.
 Enabled and locked states are editable through explicit methods.
 
 Track identity survives renaming and reordering. Ordering is data, not an
 accident of insertion order.
+
+`contentEnd()` is the latest clip end on the track. `gaps()` derives the implicit
+half-open intervals inside `[0, contentEnd())` that no clip covers. Gaps are not
+stored objects; overlapping clips are treated as a union and disabled clips
+still occupy their ranges.
 
 ## 11. Clips and the time model
 
@@ -254,10 +299,13 @@ A `Clip` is a non-destructive placement of source media on a track:
 
 - Stable `ClipId`.
 - Referenced `MediaId`.
+- Exactly one `ClipType`: video or audio.
 - `timelineStart`: the clip start on the sequence timeline.
 - `sourceRange`: a half-open `[start, end)` range of source-local offset time.
+- Optional `LinkGroupId` relationship.
 - Optional display name; empty means "use the asset name".
 - Enabled state.
+- Clip markers in source-local coordinates.
 
 All editing times use `types::TimeValue`, the exact 240 kHz editing-time tick
 type. Ranges use `types::TimeRange`, which is half-open. Adjacent ranges
@@ -270,12 +318,24 @@ Important distinctions:
   timestamp. The media layer remains responsible for mapping offsets to actual
   file timestamps, so a source is never assumed to start at zero.
 - No speed, retiming, or frame-rate scaling is applied. Clip timeline duration is
-  exactly `sourceRange.duration()`.
+  exactly `sourceRange.duration()`, and `timelineEnd()` is
+  `timelineStart + sourceDuration()`.
 - Clip times are not converted when a sequence configuration changes.
+- An audio/video pair is two clips with independent `ClipId`s, optionally sharing
+  a `LinkGroupId`. There is no combined A/V clip object.
 
-`Clip::create()` rejects a nil clip or media identity, a negative timeline start,
-an empty source range, and a negative source-range start. `setSourceRange()`
+`Clip::create()` rejects a nil clip or media identity, an unknown clip type, a
+negative timeline start, an empty source range, a negative source-range start, a
+nil link-group identity, and an invalid non-empty name. `withSourceRange()`
 performs the same range checks. The model does not guess a source duration.
+
+Same-track overlaps are permitted in memory but reported as `OverlappingClips`
+warnings because trimming, transitions, and overwrite semantics are not
+implemented. The model never silently moves or deletes an overlapping clip.
+
+Clip markers use source-local positions and must be inside the source range when
+added. A later trim may leave a marker outside the range; the marker is preserved
+and validation reports `ClipMarkerOutOfRange`.
 
 ## 12. Media assets and source references
 
@@ -360,9 +420,9 @@ Findings have one of three severities:
 
 | Severity | Meaning | Examples |
 | --- | --- | --- |
-| `Fatal` | The object graph is structurally broken and cannot be trusted. | Duplicate identities, missing root bin, bin cycle, dangling media or source reference, asset in an unknown bin |
-| `Error` | An object or value violates its own invariants. | Invalid metadata, invalid sequence/track/clip, invalid media source, duplicate track order, source range beyond known duration |
-| `Warning` | Recoverable information; structure remains valid. | Missing or unavailable media, unknown source metadata, overlapping clips |
+| `Fatal` | The object graph is structurally broken and cannot be trusted. | Duplicate identities (including markers), missing root bin, bin cycle, dangling media or source reference, asset in an unknown bin |
+| `Error` | An object or relationship violates an invariant. | Invalid metadata, invalid sequence/track/clip, invalid media source, duplicate track order, source range beyond known duration, clip/track type mismatch, timeline overflow, clip marker outside its source range, invalid explicit end, same-track link duplicate |
+| `Warning` | Recoverable information; structure remains valid. | Missing or unavailable media, unknown source metadata, overlapping clips, content beyond an explicit sequence end, incomplete or out-of-sync link group |
 
 `ValidationReport::isValid()` is true when there are no fatal or error findings.
 Warnings do not make a project invalid.
@@ -370,14 +430,19 @@ Warnings do not make a project invalid.
 The checks cover:
 
 - Project identity, metadata, and settings.
-- Duplicate sequence, track, clip, media asset, and bin identities.
+- Duplicate sequence, track, clip, marker, media asset, and bin identities.
 - Duplicate media source identities in the project catalog.
 - Bin root count, missing parents, and hierarchy cycles.
 - Asset bin membership.
 - Asset `MediaSourceId` references and media source validity.
 - Clip media references, known-duration bounds, and the referenced source.
+- Clip type compatibility with the owning track.
+- Clip timeline range overflow.
 - Duplicate track ordering within a type.
 - Overlapping clips on a track.
+- Sequence and clip markers, including clip markers outside a trimmed source range.
+- Explicit sequence end validity and content beyond that end.
+- Link-group identity, minimum membership, same-track duplication, and sync.
 - Missing or unavailable media and incomplete metadata.
 
 Validation is deterministic and independent of the filesystem, clock, network,
@@ -394,8 +459,8 @@ on a failed result still throws `BadResultAccess`, as designed by Core.
 
 The project module uses the existing error codes, normally
 `ErrorCode::InvalidArgument`, with the `"project"` module tag and a detail string.
-`ErrorCode::InvalidProject` remains available for a future loader. Errors never
-log as a side effect of construction.
+`ErrorCode::InvalidProject` is used on the serialization boundary when a document
+cannot be written. Errors never log as a side effect of construction.
 
 Validation findings are not exceptions and are not errors returned from
 mutating calls; they are descriptive findings about an existing document.
@@ -434,22 +499,27 @@ Media analysis is not implemented. When it is added, the intended boundary is:
 The domain does not start threads, own a thread pool, or expose futures. A future
 module can use the existing logging and error systems to report failures.
 
-## 19. Serialization boundary and future file format
+## 19. Serialization boundary
 
-Serialization is separate from the domain types. No project save or load engine,
-file format, schema, or migration is implemented.
+Serialization is separate from the domain types. The `keymist_project` library
+contains no JSON, file, or schema code and no knowledge of project files.
+`keymist_project_io` owns the format, the strict JSON reader/writer, safe save,
+transactional load, and media path resolution. The full schema, version policy,
+resource limits, and guarantees are in
+[Project serialization](PROJECT_SERIALIZATION.md).
 
-The model is designed to be serializable later without changing identities:
+The model remains serializable without changing identities:
 
 - All identities are stable values and are not derived from storage positions.
 - Collections have explicit ownership and explicit ordering where it matters.
 - Optional metadata is explicitly optional rather than encoded as zero.
-- `kProjectFormatVersion` is available for a future loader.
+- `kProjectFormatVersion` is the format version written and checked by
+  `keymist_project_io`.
 
-A future loader must construct values through the existing factories or an
-explicit load path and must preserve `MediaId` and `MediaSourceId` when
-relinking. It must not turn missing optional metadata into invented values. A
-future writer must not use display names as identities.
+The loader constructs values through the full domain factories and preserves
+`MediaId` and `MediaSourceId`. It does not turn missing optional metadata into
+invented values, and `keymist_project_io` never uses display names as
+identities. Saving does not update `modifiedAt`; the editor owns that decision.
 
 ## 20. Testing and verification
 
@@ -463,10 +533,20 @@ The suites cover:
 - Metadata creation and update rules.
 - Media assets, source references, bin membership, and identity preservation.
 - Bins, nesting, cycle rejection, and non-empty removal.
-- Tracks, clip ownership, ordering, duplicate rejection, and state changes.
-- Sequences and project document creation, lookup, and removal rules.
+- Tracks, clip ownership, clip/track type compatibility, ordering, duplicate
+  rejection, and state changes.
+- Track content end and implicit gaps, including overlapping clips.
+- Sequences and project document creation, lookup, effective duration, explicit
+  end, marker ownership, and removal rules.
+- Clip source in/out, timeline duration, clip markers, and link groups.
 - Validation severities, missing media, unknown metadata, dangling media and
-  source references, source-range bounds, overlap warnings, and non-mutation.
+  source references, source-range bounds, overlap warnings, timeline overflow,
+  marker bounds, link-group rules, content beyond an explicit end, and
+  non-mutation.
+
+The dedicated timeline suite is `tests/project/timeline_model_test.cpp`. The
+timing, duration, gap, marker, link-group, and overlap rules are documented in
+[Timeline data model](TIMELINE_DATA_MODEL.md).
 
 Media source, catalog, and metadata behavior is tested separately in
 `tests/media/` (`keymist_media_tests`). Those tests do not link the project

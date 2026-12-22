@@ -9,6 +9,7 @@
 #include "keymist/media/MediaSource.h"
 #include "keymist/media/MediaTypes.h"
 #include "keymist/project/Clip.h"
+#include "keymist/project/Marker.h"
 #include "keymist/project/MediaAsset.h"
 #include "keymist/project/MediaBin.h"
 #include "keymist/project/MediaLibrary.h"
@@ -61,6 +62,20 @@ inline core::types::MediaBinId makeBinId()
     const auto id = core::types::MediaBinId::generate();
     EXPECT_TRUE(id);
     return id.valueOr(core::types::MediaBinId{});
+}
+
+inline core::types::MarkerId makeMarkerId()
+{
+    const auto id = core::types::MarkerId::generate();
+    EXPECT_TRUE(id);
+    return id.valueOr(core::types::MarkerId{});
+}
+
+inline core::types::LinkGroupId makeLinkGroupId()
+{
+    const auto id = core::types::LinkGroupId::generate();
+    EXPECT_TRUE(id);
+    return id.valueOr(core::types::LinkGroupId{});
 }
 
 inline ProjectMetadata makeMetadata(std::string name = "Test Project",
@@ -154,8 +169,10 @@ inline MediaAsset makeAsset(core::types::MediaId id,
 
 inline Clip makeClip(core::types::MediaId mediaId, std::int64_t timelineStartTicks,
                      std::int64_t sourceStartTicks,
-                     std::int64_t sourceEndTicks,
-                     std::string name = {})
+                     std::int64_t sourceEndTicks, std::string name = {},
+                     ClipType type = ClipType::Video,
+                     std::optional<core::types::LinkGroupId> linkGroup =
+                         std::nullopt)
 {
     const auto range = core::types::TimeRange::fromBounds(
         core::types::TimeValue::fromTicks(sourceStartTicks),
@@ -163,10 +180,18 @@ inline Clip makeClip(core::types::MediaId mediaId, std::int64_t timelineStartTic
     EXPECT_TRUE(range);
 
     const auto clip = Clip::create(
-        mediaId, core::types::TimeValue::fromTicks(timelineStartTicks),
-        range.valueOr(core::types::TimeRange{}), std::move(name));
+        mediaId, type, core::types::TimeValue::fromTicks(timelineStartTicks),
+        range.valueOr(core::types::TimeRange{}), std::move(name), linkGroup);
     EXPECT_TRUE(clip);
     return clip.valueOr(Clip{});
+}
+
+inline Marker makeMarker(std::string name, std::int64_t positionTicks)
+{
+    const auto marker = Marker::create(
+        std::move(name), core::types::TimeValue::fromTicks(positionTicks));
+    EXPECT_TRUE(marker);
+    return marker.valueOr(Marker{});
 }
 
 inline Track makeTrack(std::string name, TrackType type, std::uint32_t order)

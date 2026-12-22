@@ -8,7 +8,9 @@
 - [UUID system](architecture/UUID_SYSTEM.md) — RFC 9562 UUIDv4/v7 values, secure randomness, parsing, monotonic generation, strongly typed IDs, and persistence guidance.
 - [Timebase system](architecture/TIMEBASE_SYSTEM.md) — exact timebases, timestamps, frame and sample rates, rounding policies, project-time bridges, frame alignment, and half-open frame ranges.
 - [Frame rate and video standards](architecture/FRAME_RATE_AND_VIDEO_STANDARDS.md) — exact frame rates, resolutions, aspect and pixel ratios, scan modes, built-in profiles, custom preset identity, sequence settings, source metadata, capability states, validation, and persistence boundaries.
-- [Project data model](architecture/PROJECT_DATA_MODEL.md) — in-memory project ownership, stable identities, metadata and settings, sequences, tracks, clips, media assets, bins, validation severities, threading, and future serialization boundaries.
+- [Project data model](architecture/PROJECT_DATA_MODEL.md) — in-memory project ownership, stable identities, metadata and settings, sequences, tracks, clips, timeline placement, media assets, bins, validation severities, threading, and serialization boundaries.
+- [Timeline data model](architecture/TIMELINE_DATA_MODEL.md) — exact timeline and source time, clip kinds, placement, implicit gaps, effective duration, markers, link groups, same-track overlap policy, and timeline validation.
+- [Project serialization](architecture/PROJECT_SERIALIZATION.md) — JSON project format, schema, encoding rules, version policy, media paths, safe save, transactional load, resource limits, and persistence boundaries.
 - [Media data model](architecture/MEDIA_DATA_MODEL.md) — Qt-independent media sources, stable identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, validation, project integration, and future probing boundaries.
 - [Application lifecycle](architecture/APPLICATION_LIFECYCLE.md) — states, startup order, failure handling, shutdown, resource cleanup, Qt integration, runtime directories, and exit codes.
 - [Application configuration](architecture/APPLICATION_CONFIGURATION.md) — application settings versus project settings, the INI backend, storage locations, defaults, validation, schema versioning, recent projects, and lifecycle integration.
@@ -33,7 +35,8 @@
 Documentation describes the intended design as well as what exists today. At
 version 0.1.0 the repository foundation, the `keymist_core` logging,
 error-handling, core-type, UUID, timebase, and frame-rate/video-standards
-foundations, the Qt-independent in-memory project data model, the Qt-independent
+foundations, the Qt-independent in-memory project data model with its timeline
+data model, the Qt-independent JSON project-file library, the Qt-independent
 media data model, the application lifecycle, the application configuration
-service, and a minimal Qt Widgets application with an application settings
-dialog are implemented.
+service, and a minimal Qt Widgets application with an application settings dialog
+are implemented.

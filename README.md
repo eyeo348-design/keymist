@@ -3,9 +3,10 @@
 Keymist is an independent, cross-platform video editor for Windows and Linux.
 
 > **Status: pre-alpha (0.1.0 foundation).** This repository currently contains
-> project scaffolding, the core logging and error-handling foundations, and a
-> minimal application with an explicit lifecycle. There is no editing,
-> playback, timeline, effects, or rendering functionality yet.
+> project scaffolding, the core logging and error-handling foundations, the
+> in-memory project and media models, JSON project save/load, and a minimal
+> application with an explicit lifecycle. There is no editing, playback, timeline
+> UI, effects, or rendering functionality yet.
 
 ## Requirements
 
@@ -68,6 +69,7 @@ and pull request; see
 │   ├── core/               Shared foundations (keymist_core): logging, errors
 │   ├── media/              Media metadata model and probing (keymist_media, Qt-free)
 │   ├── project/            Project data model (keymist_project, Qt-free)
+│   ├── project_io/         JSON project format and safe save/load (Qt-free)
 │   ├── timeline/           Planned: timeline model and editing
 │   ├── audio/              Planned: audio processing
 │   └── effects/            Planned: effects
@@ -88,6 +90,7 @@ layouts are created with the first real code.
 - [Coding standards](CODING_STANDARDS.md) — naming, formatting, ownership, errors, logging, Qt, and testing conventions
 - [Architecture overview](docs/architecture/overview.md)
 - [Project structure](docs/architecture/PROJECT_STRUCTURE.md)
+- [Project serialization](docs/architecture/PROJECT_SERIALIZATION.md)
 - [Logging system](docs/architecture/LOGGING_SYSTEM.md)
 - [Error handling](docs/architecture/ERROR_HANDLING.md)
 - [Application lifecycle](docs/architecture/APPLICATION_LIFECYCLE.md)

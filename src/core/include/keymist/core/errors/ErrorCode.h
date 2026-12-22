@@ -37,6 +37,10 @@ enum class ErrorCode : int
     FileWriteFailed = 103,
 
     InvalidProject = 200,
+    ProjectFileInvalid = 201,
+    ProjectFileUnsupportedVersion = 202,
+    ProjectFileTooLarge = 203,
+    ProjectFileResourceLimit = 204,
 
     UnsupportedMediaFormat = 300,
     InvalidMediaSource = 301,
@@ -84,6 +88,14 @@ constexpr std::string_view toString(ErrorCode code) noexcept
         return "FileWriteFailed";
     case ErrorCode::InvalidProject:
         return "InvalidProject";
+    case ErrorCode::ProjectFileInvalid:
+        return "ProjectFileInvalid";
+    case ErrorCode::ProjectFileUnsupportedVersion:
+        return "ProjectFileUnsupportedVersion";
+    case ErrorCode::ProjectFileTooLarge:
+        return "ProjectFileTooLarge";
+    case ErrorCode::ProjectFileResourceLimit:
+        return "ProjectFileResourceLimit";
     case ErrorCode::UnsupportedMediaFormat:
         return "UnsupportedMediaFormat";
     case ErrorCode::InvalidMediaSource:
@@ -131,6 +143,10 @@ constexpr bool isKnownErrorCode(ErrorCode code) noexcept
     case ErrorCode::FileReadFailed:
     case ErrorCode::FileWriteFailed:
     case ErrorCode::InvalidProject:
+    case ErrorCode::ProjectFileInvalid:
+    case ErrorCode::ProjectFileUnsupportedVersion:
+    case ErrorCode::ProjectFileTooLarge:
+    case ErrorCode::ProjectFileResourceLimit:
     case ErrorCode::UnsupportedMediaFormat:
     case ErrorCode::InvalidMediaSource:
     case ErrorCode::InvalidMediaMetadata:

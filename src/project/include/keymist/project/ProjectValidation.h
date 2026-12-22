@@ -74,6 +74,17 @@ enum class ValidationCode : int
     UnknownMediaMetadata,
     SourceRangeExceedsDuration,
     OverlappingClips,
+    IncompatibleClipType,
+    TimelineRangeOverflow,
+    InvalidMarker,
+    DuplicateMarkerId,
+    ClipMarkerOutOfRange,
+    InvalidSequenceEnd,
+    ContentBeyondSequenceEnd,
+    InvalidLinkGroup,
+    LinkGroupDuplicateTrack,
+    IncompleteLinkGroup,
+    LinkedClipsOutOfSync,
 };
 
 constexpr std::string_view toString(ValidationCode code) noexcept
@@ -140,6 +151,28 @@ constexpr std::string_view toString(ValidationCode code) noexcept
         return "SourceRangeExceedsDuration";
     case ValidationCode::OverlappingClips:
         return "OverlappingClips";
+    case ValidationCode::IncompatibleClipType:
+        return "IncompatibleClipType";
+    case ValidationCode::TimelineRangeOverflow:
+        return "TimelineRangeOverflow";
+    case ValidationCode::InvalidMarker:
+        return "InvalidMarker";
+    case ValidationCode::DuplicateMarkerId:
+        return "DuplicateMarkerId";
+    case ValidationCode::ClipMarkerOutOfRange:
+        return "ClipMarkerOutOfRange";
+    case ValidationCode::InvalidSequenceEnd:
+        return "InvalidSequenceEnd";
+    case ValidationCode::ContentBeyondSequenceEnd:
+        return "ContentBeyondSequenceEnd";
+    case ValidationCode::InvalidLinkGroup:
+        return "InvalidLinkGroup";
+    case ValidationCode::LinkGroupDuplicateTrack:
+        return "LinkGroupDuplicateTrack";
+    case ValidationCode::IncompleteLinkGroup:
+        return "IncompleteLinkGroup";
+    case ValidationCode::LinkedClipsOutOfSync:
+        return "LinkedClipsOutOfSync";
     }
 
     return "UnknownValidationCode";

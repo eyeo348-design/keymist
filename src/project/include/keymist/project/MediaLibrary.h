@@ -34,6 +34,14 @@ public:
     [[nodiscard]] static core::errors::Result<MediaLibrary>
     create(core::types::MediaBinId rootBinId, std::string rootBinName);
 
+    // Full factory for loaded data and tests. Adopts the supplied bins and
+    // assets without regenerating identities. The bins must contain exactly one
+    // root bin matching rootBinId, every parent and asset bin must exist, and
+    // all identities must be unique.
+    [[nodiscard]] static core::errors::Result<MediaLibrary>
+    create(core::types::MediaBinId rootBinId, std::vector<MediaBin> bins,
+           std::vector<MediaAsset> assets);
+
     [[nodiscard]] const core::types::MediaBinId &rootBinId() const noexcept
     {
         return rootBinId_;

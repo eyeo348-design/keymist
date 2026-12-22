@@ -9,6 +9,7 @@ add_executable(keymist_project_tests
     project_metadata_test.cpp
     media_model_test.cpp
     sequence_track_test.cpp
+    timeline_model_test.cpp
     project_document_test.cpp
     project_validation_test.cpp
 )

@@ -8,6 +8,7 @@
 
 add_library(keymist_project STATIC
     include/keymist/project/Clip.h
+    include/keymist/project/Marker.h
     include/keymist/project/MediaAsset.h
     include/keymist/project/MediaBin.h
     include/keymist/project/MediaLibrary.h
@@ -19,6 +20,7 @@ add_library(keymist_project STATIC
     include/keymist/project/Sequence.h
     include/keymist/project/Track.h
     src/Clip.cpp
+    src/Marker.cpp
     src/MediaAsset.cpp
     src/MediaBin.cpp
     src/MediaLibrary.cpp

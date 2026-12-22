@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/ApplicationCommands.h"
 #include "application/ApplicationLifecycle.h"
 #include "application/ApplicationMetadata.h"
 #include "application/ApplicationPaths.h"
@@ -9,6 +10,11 @@
 #include <memory>
 
 class QEvent;
+
+namespace keymist::commands
+{
+class CommandRegistry;
+}
 
 namespace keymist::ui
 {
@@ -30,7 +36,8 @@ namespace keymist
 // application metadata. Everything that can fail runs in run(), where a
 // structured error and a nonzero exit code can be produced. The main window is
 // created during startup but shown only after every required step succeeded.
-class Application final : public QApplication
+class Application final : public QApplication,
+                          private app::commands::ApplicationCommandHost
 {
 public:
     Application(int &argc, char **argv);
@@ -47,6 +54,11 @@ public:
     bool notify(QObject *receiver, QEvent *event) override;
 
 private:
+    // ApplicationCommandHost operations invoked by the registered commands.
+    [[nodiscard]] bool isSettingsAvailable() const noexcept override;
+    [[nodiscard]] core::errors::Result<void> openSettings() override;
+    [[nodiscard]] core::errors::Result<void> exitApplication() override;
+
     bool startUp();
 
     core::errors::Result<void> connectShutdownHandlers();
@@ -54,11 +66,13 @@ private:
     core::errors::Result<void> initializeRuntimeEnvironment();
     core::errors::Result<void> initializeLogging();
     core::errors::Result<void> initializeConfiguration();
+    core::errors::Result<void> initializeCommands();
     core::errors::Result<void> initializeMainWindow();
     void shutdownMainWindow();
+    void shutdownCommands() noexcept;
     void shutdownConfiguration();
     void restoreMainWindowGeometry();
-    void openSettingsDialog();
+    [[nodiscard]] core::errors::Result<void> openSettingsDialog();
     void shutdownLogging() noexcept;
 
     void reportStartupFailure(const core::errors::Error &error) noexcept;
@@ -67,6 +81,7 @@ private:
     ApplicationPaths paths_;
     ApplicationLifecycle lifecycle_;
     std::unique_ptr<configuration::ConfigurationService> configuration_;
+    std::unique_ptr<commands::CommandRegistry> commandRegistry_;
     std::unique_ptr<ui::MainWindow> mainWindow_;
     bool loggingInitialized_ = false;
 };

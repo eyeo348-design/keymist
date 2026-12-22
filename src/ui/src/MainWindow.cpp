@@ -1,9 +1,9 @@
 #include "keymist/ui/MainWindow.h"
 
-#include <QAction>
+#include "keymist/ui/CommandAction.h"
+
 #include <QCoreApplication>
 #include <QFile>
-#include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -32,22 +32,13 @@ QString aboutText()
 namespace keymist::ui
 {
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
+MainWindow::MainWindow(commands::CommandRegistry &registry,
+                       commands::CommandContext context, QWidget *parent)
+    : QMainWindow(parent), registry_(&registry), context_(context)
 {
     setWindowTitle(QCoreApplication::applicationName());
 
-    auto *fileMenu = menuBar()->addMenu(tr("&File"));
-
-    settingsAction_ = fileMenu->addAction(tr("&Settings..."));
-    settingsAction_->setShortcut(QKeySequence::Preferences);
-    connect(settingsAction_, &QAction::triggered, this,
-            &MainWindow::settingsRequested);
-
-    fileMenu->addSeparator();
-
-    auto *exitAction = fileMenu->addAction(tr("E&xit"));
-    exitAction->setShortcut(QKeySequence::Quit);
-    connect(exitAction, &QAction::triggered, this, &QWidget::close);
+    fileMenu_ = menuBar()->addMenu(tr("&File"));
 
     // Ownership follows Qt conventions: the central widget is parented to the
     // window, and the layout and label are parented to the central widget.
@@ -68,11 +59,36 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     resize(1280, 800);
 }
 
-void MainWindow::setSettingsAvailable(bool available)
+CommandAction *MainWindow::addFileCommand(const commands::CommandId &commandId)
 {
-    if (settingsAction_ != nullptr)
+    auto *action =
+        new CommandAction(*registry_, commandId, context_, this);
+    commandActions_.push_back(action);
+
+    if (fileMenu_ != nullptr)
     {
-        settingsAction_->setEnabled(available);
+        fileMenu_->addAction(action);
+    }
+
+    return action;
+}
+
+void MainWindow::addFileSeparator()
+{
+    if (fileMenu_ != nullptr)
+    {
+        fileMenu_->addSeparator();
+    }
+}
+
+void MainWindow::refreshCommand(const commands::CommandId &commandId)
+{
+    for (CommandAction *action : commandActions_)
+    {
+        if (action != nullptr && action->commandId() == commandId)
+        {
+            action->refresh();
+        }
     }
 }
 

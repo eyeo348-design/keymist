@@ -43,6 +43,9 @@ enum class ErrorCategory : int
     // Application settings and configuration loading.
     Configuration = 9,
 
+    // Command registration, lookup, validation, and execution.
+    Command = 11,
+
     // Broken invariants and unexpected internal failures.
     Internal = 10,
 };
@@ -73,6 +76,8 @@ constexpr std::string_view toString(ErrorCategory category) noexcept
         return "UI";
     case ErrorCategory::Configuration:
         return "Configuration";
+    case ErrorCategory::Command:
+        return "Command";
     case ErrorCategory::Internal:
         return "Internal";
     }
@@ -94,6 +99,7 @@ constexpr bool isKnownErrorCategory(ErrorCategory category) noexcept
     case ErrorCategory::Effects:
     case ErrorCategory::UI:
     case ErrorCategory::Configuration:
+    case ErrorCategory::Command:
     case ErrorCategory::Internal:
         return true;
     }

@@ -10,6 +10,8 @@
 # later phases.
 
 add_library(keymist_lifecycle STATIC
+    application/ApplicationCommands.h
+    application/ApplicationCommands.cpp
     application/ApplicationExitCode.h
     application/ApplicationLifecycle.h
     application/ApplicationLifecycle.cpp
@@ -24,6 +26,7 @@ target_include_directories(keymist_lifecycle PUBLIC
 )
 
 target_link_libraries(keymist_lifecycle PUBLIC
+    keymist_commands
     keymist_core
     keymist_compile_options
 )

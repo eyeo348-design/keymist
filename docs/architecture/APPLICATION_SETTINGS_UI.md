@@ -70,8 +70,9 @@ Adding a visible control for any of these would be decorative and is prohibited.
 | `SettingsDraft` | Non-visual editable copy of the user-facing settings. Tracks the baseline, dirty state, validation, defaults, and the clear-recent request. |
 | `ConfigurationService` | The only persisted settings source. Validates, applies, and writes a complete settings snapshot transactionally. |
 | `Application` | Owns the configuration service and the main window, opens the dialog, and supplies identity/build metadata. |
-| `MainWindow` | Exposes **File > Settings** as a `settingsRequested` signal. It does not know about persistence. |
-| `keymist_ui` | Qt Widgets static library containing `MainWindow` and `SettingsDialog`; links `keymist_configuration` and `Qt6::Widgets`. |
+| `MainWindow` | Owns registry-backed `CommandAction` entries for **File > Settings** and **File > Exit**. It does not know about persistence or implement command behavior. |
+| `CommandRegistry` / `ApplicationCommands` | Register `application.settings.open` and `application.exit` and route their execution to the real `ApplicationCommandHost` callbacks. The settings command reports unavailable when configuration is absent. |
+| `keymist_ui` | Qt Widgets static library containing `MainWindow`, `CommandAction`, and `SettingsDialog`; links `keymist_commands`, `keymist_configuration`, `keymist_core`, and `Qt6::Widgets`. |
 | `keymist_configuration` | Qt Core static library containing `ConfigurationService` and `SettingsDraft`; links `Qt6::Core`. |
 
 Dependency direction:
@@ -79,12 +80,16 @@ Dependency direction:
 ```text
 keymist (executable)
   -> keymist_ui (Widgets)
+       -> keymist_commands (Qt-independent)
+            -> keymist_core (Qt-independent)
        -> keymist_configuration (Core)
             -> keymist_core (Qt-independent)
 ```
 
 `keymist_core` remains Qt-independent. `SettingsDraft` is in the configuration
 library, not in the UI library, so its behavior can be tested without a window.
+Commands and their registry are Qt-independent as well; the UI only adapts them
+through `CommandAction`.
 
 Rules:
 
@@ -334,6 +339,8 @@ system exists. A settings page is not a substitute for implementing a feature.
   settings model, INI backend, validation, and schema versioning.
 - [Application lifecycle](APPLICATION_LIFECYCLE.md) — startup, shutdown, and
   geometry restore/save ordering.
+- [Command system](COMMAND_SYSTEM.md) — command IDs, registry, contexts,
+  availability, shortcuts, and Qt action integration.
 - [Project structure](PROJECT_STRUCTURE.md) — target layout and module
   boundaries.
 - [Error handling](ERROR_HANDLING.md) — `Result`, error codes, and reporting.

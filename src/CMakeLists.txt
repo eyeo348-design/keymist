@@ -15,6 +15,7 @@
 # settings and the C++20 requirement.
 
 add_subdirectory(core)
+add_subdirectory(commands)
 add_subdirectory(media)
 add_subdirectory(project)
 add_subdirectory(project_io)

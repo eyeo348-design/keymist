@@ -24,7 +24,7 @@ and the Qt executable:
 | `ApplicationExitCode` | `application/ApplicationExitCode.h` | Small process exit-code policy. |
 | `ApplicationMetadata` | `application/ApplicationMetadata.h`, `.cpp` | Name, version, build type, and optional commit, compiled from CMake values. |
 | `ApplicationPaths` | `application/ApplicationPaths.h`, `.cpp` | Per-user data, configuration, cache, and log locations through Qt. |
-| `Application` | `application/Application.h`, `.cpp` | `QApplication` subclass that runs the startup sequence, owns the window, enters the event loop, and coordinates shutdown. |
+| `Application` | `application/Application.h`, `.cpp` | `QApplication` subclass that runs the startup sequence, owns the command registry and the window, enters the event loop, and coordinates shutdown. |
 | `main` | `main.cpp` | Thin process boundary and last-resort exception handler. |
 
 `keymist_lifecycle` is a small static library containing the Qt-independent
@@ -42,7 +42,9 @@ main()
 Application (QApplication)
   |-- ApplicationLifecycle   state, ordered steps, cleanup stack
   |-- ApplicationPaths       resolved once at startup
-  |-- ui::MainWindow         owned by unique_ptr, created during startup
+  |-- ConfigurationService   owned by unique_ptr when a config directory exists
+  |-- CommandRegistry        owned by unique_ptr; registered commands and shortcuts
+  |-- ui::MainWindow         owned by unique_ptr; adapts commands to Qt actions
   |-- Logger                 existing process-wide logging facade
   `-- ErrorHandler           value-based reporting, no initialization
 ```
@@ -163,16 +165,26 @@ The implemented order is:
      value types, and `report()` uses the logger when it is available.
    - Before the logger is initialized, `report()` falls back to `stderr`.
    - Startup logs that the integration is ready.
-7. **Main window** (required):
-   - `ui::MainWindow` is created and owned by `std::unique_ptr`.
+7. **Commands** (required):
+   - `Application` creates and owns the single `CommandRegistry`.
+   - `registerApplicationCommands()` registers the real application commands
+     (`application.settings.open` and `application.exit`) against the
+     `ApplicationCommandHost` implemented by `Application`.
+   - Registration failures (duplicate IDs, invalid definitions, shortcut
+     conflicts) fail the step with a structured command error.
+8. **Main window** (required):
+   - `ui::MainWindow` is created with the command registry and the
+     `Application` command context, and is owned by `std::unique_ptr`.
+   - The application layer adds the real application commands to the File menu
+     as registry-backed `CommandAction` objects.
    - It is not shown yet.
-8. **Shutdown handlers**:
+9. **Shutdown handlers**:
    - `QCoreApplication::aboutToQuit` is connected to a handler that logs the
      event and requests shutdown.
-9. `ApplicationLifecycle::markReady()` moves `Initializing -> Ready`.
-10. `ApplicationLifecycle::markRunning()` moves `Ready -> Running`.
-11. The main window is shown.
-12. `QApplication::exec()` starts the Qt event loop exactly once.
+10. `ApplicationLifecycle::markReady()` moves `Initializing -> Ready`.
+11. `ApplicationLifecycle::markRunning()` moves `Ready -> Running`.
+12. The main window is shown.
+13. `QApplication::exec()` starts the Qt event loop exactly once.
 
 No startup step is invented for a subsystem that does not exist. There are no
 media, project, timeline, audio, or effects services yet, so they are absent
@@ -259,7 +271,9 @@ The normal shutdown path is:
    already `ShuttingDown`.
 6. `completeShutdown()` runs recorded cleanup actions in reverse
    initialization order:
-   - the main window is released;
+   - the main window is released, destroying its registry-backed actions;
+   - the command registry is shut down and released;
+   - configuration is saved and released;
    - logging is shut down last (Qt handler removed, shutdown logged, file
      flushed and closed).
 7. The state becomes `Stopped`.
@@ -291,10 +305,12 @@ policy. That policy belongs to the component that owns the workers.
 Ownership rules:
 
 - Prefer automatic storage for simple values.
-- Use `std::unique_ptr` for dynamic single ownership. The main window is the
-  current example.
+- Use `std::unique_ptr` for dynamic single ownership. The configuration
+  service, command registry, and main window are the current examples.
 - Follow Qt parent-child ownership inside widgets. `MainWindow` parents its
-  central widget, layout, and label to the window.
+  central widget, layout, label, and added `CommandAction` objects to the
+  window. The registry must outlive the actions that read it; the main window
+  cleanup step runs before the command registry cleanup step.
 - Do not use manual `new`/`delete` outside Qt's ownership model.
 - Do not add a custom memory manager.
 
@@ -311,9 +327,14 @@ Cleanup rules:
 
 ## 9. Qt integration
 
-- `Application` derives from `QApplication`.
+- `Application` derives from `QApplication` and privately implements
+  `ApplicationCommandHost` for the real command callbacks.
 - The existing `ui::MainWindow` derives from `QMainWindow`. It remains the only
-  top-level window.
+  top-level window. It receives the registry and active command context and
+  owns the resulting `CommandAction` objects through Qt parenting. Actions read
+  metadata, shortcuts, availability, and check state from the registry and
+  dispatch through `CommandRegistry::execute()`; the window implements no
+  command behavior. See [Command system](COMMAND_SYSTEM.md).
 - Window close requests use normal Qt mechanisms. There is no custom close
   event and no manual event loop.
 - `QApplication::exec()` is called exactly once. `run()` rejects a second call.
@@ -434,9 +455,10 @@ Guidelines:
    explicitly through constructors or small interfaces.
 8. Add tests for the new step's success, failure, and cleanup behavior. The
    lifecycle tests show how to do this without Qt.
-9. Update this document and
-   [Project structure](PROJECT_STRUCTURE.md) when the startup order or
-   dependency direction changes.
+9. Update this document,
+   [Project structure](PROJECT_STRUCTURE.md), and (when the component is
+   exposed through user-invokable actions) [Command system](COMMAND_SYSTEM.md)
+   when the startup order or dependency direction changes.
 
 The goal is a startup sequence that a new contributor can read top to bottom and
 a shutdown sequence that releases resources in the exact reverse order.

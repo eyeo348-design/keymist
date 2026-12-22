@@ -18,6 +18,7 @@ namespace keymist::core::errors
 //   100-199 File system
 //   200-299 Project
 //   300-399 Media
+//   400-499 Commands
 //   (Audio, timeline, and effects will receive their own blocks when those
 //    modules exist.)
 enum class ErrorCode : int
@@ -60,6 +61,14 @@ enum class ErrorCode : int
     MediaProbeResourceExhausted = 310,
     MediaProbeCorruptMedia = 311,
     MediaProbeNoStreams = 312,
+
+    // Command registry and execution.
+    CommandNotFound = 400,
+    CommandAlreadyRegistered = 401,
+    CommandInvalidContext = 402,
+    CommandUnavailable = 403,
+    CommandShortcutConflict = 404,
+    CommandRegistryClosed = 405,
 };
 
 // Stable, human-readable name used in logs and diagnostics. It is not a
@@ -122,6 +131,18 @@ constexpr std::string_view toString(ErrorCode code) noexcept
         return "MediaProbeCorruptMedia";
     case ErrorCode::MediaProbeNoStreams:
         return "MediaProbeNoStreams";
+    case ErrorCode::CommandNotFound:
+        return "CommandNotFound";
+    case ErrorCode::CommandAlreadyRegistered:
+        return "CommandAlreadyRegistered";
+    case ErrorCode::CommandInvalidContext:
+        return "CommandInvalidContext";
+    case ErrorCode::CommandUnavailable:
+        return "CommandUnavailable";
+    case ErrorCode::CommandShortcutConflict:
+        return "CommandShortcutConflict";
+    case ErrorCode::CommandRegistryClosed:
+        return "CommandRegistryClosed";
     }
 
     return "UnknownErrorCode";
@@ -160,6 +181,12 @@ constexpr bool isKnownErrorCode(ErrorCode code) noexcept
     case ErrorCode::MediaProbeResourceExhausted:
     case ErrorCode::MediaProbeCorruptMedia:
     case ErrorCode::MediaProbeNoStreams:
+    case ErrorCode::CommandNotFound:
+    case ErrorCode::CommandAlreadyRegistered:
+    case ErrorCode::CommandInvalidContext:
+    case ErrorCode::CommandUnavailable:
+    case ErrorCode::CommandShortcutConflict:
+    case ErrorCode::CommandRegistryClosed:
         return true;
     }
 

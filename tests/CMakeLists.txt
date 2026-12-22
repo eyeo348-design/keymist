@@ -22,6 +22,7 @@ target_include_directories(keymist_test_support INTERFACE
 
 add_subdirectory(cpp20)
 add_subdirectory(core)
+add_subdirectory(commands)
 add_subdirectory(media)
 add_subdirectory(project)
 add_subdirectory(project_io)

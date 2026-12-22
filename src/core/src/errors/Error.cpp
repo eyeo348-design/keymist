@@ -157,6 +157,13 @@ ErrorCategory defaultCategoryFor(ErrorCode code) noexcept
     case ErrorCode::MediaProbeCorruptMedia:
     case ErrorCode::MediaProbeNoStreams:
         return ErrorCategory::Media;
+    case ErrorCode::CommandNotFound:
+    case ErrorCode::CommandAlreadyRegistered:
+    case ErrorCode::CommandInvalidContext:
+    case ErrorCode::CommandUnavailable:
+    case ErrorCode::CommandShortcutConflict:
+    case ErrorCode::CommandRegistryClosed:
+        return ErrorCategory::Command;
     case ErrorCode::InternalFailure:
         return ErrorCategory::Internal;
     case ErrorCode::GeneralUnknown:
@@ -201,6 +208,12 @@ ErrorSeverity defaultSeverityFor(ErrorCode code) noexcept
     case ErrorCode::MediaProbeResourceExhausted:
     case ErrorCode::MediaProbeCorruptMedia:
     case ErrorCode::MediaProbeNoStreams:
+    case ErrorCode::CommandNotFound:
+    case ErrorCode::CommandAlreadyRegistered:
+    case ErrorCode::CommandInvalidContext:
+    case ErrorCode::CommandUnavailable:
+    case ErrorCode::CommandShortcutConflict:
+    case ErrorCode::CommandRegistryClosed:
         return ErrorSeverity::Recoverable;
     }
 

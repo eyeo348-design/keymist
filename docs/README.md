@@ -2,6 +2,7 @@
 
 - [Architecture overview](architecture/overview.md) — how the planned modules fit together.
 - [Project structure](architecture/PROJECT_STRUCTURE.md) — directory layout, module boundaries, conventions, and dependency direction.
+- [Command system](architecture/COMMAND_SYSTEM.md) — Qt-independent command IDs, metadata, registry, contexts, availability, structured errors, platform-aware shortcuts, Qt action integration, undo boundary, and guidance for adding commands.
 - [Logging system](architecture/LOGGING_SYSTEM.md) — the core logger: levels, formatting, configuration, rotation, thread safety, and Qt forwarding.
 - [Error handling](architecture/ERROR_HANDLING.md) — error values, codes, categories, `Result`, propagation, exceptions policy, logging integration, and boundaries.
 - [Core types](architecture/CORE_TYPES.md) — identifiers, rational and time values, ranges, geometry, color, version, byte sizes, numeric decisions, and validation rules.
@@ -38,5 +39,6 @@ error-handling, core-type, UUID, timebase, and frame-rate/video-standards
 foundations, the Qt-independent in-memory project data model with its timeline
 data model, the Qt-independent JSON project-file library, the Qt-independent
 media data model, the application lifecycle, the application configuration
-service, and a minimal Qt Widgets application with an application settings dialog
-are implemented.
+service, the Qt-independent command system with its application commands, and a
+minimal Qt Widgets application with an application settings dialog are
+implemented.

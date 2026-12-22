@@ -130,6 +130,7 @@ not separate implementations.
 | `Effects` | Effect definitions and processing. |
 | `UI` | User-interface and presentation failures. |
 | `Configuration` | Application settings and configuration loading. |
+| `Command` | Command registration, lookup, validation, shortcuts, and execution. |
 | `Internal` | Broken invariants and unexpected internal failures. |
 
 The set is deliberately small. Add a category only when a module starts
@@ -151,6 +152,7 @@ New codes go into the reserved block for their module:
 | `100-199` | File system |
 | `200-299` | Project |
 | `300-399` | Media |
+| `400-499` | Commands |
 | later | Audio, timeline, and effects receive their own blocks |
 
 Current codes:
@@ -168,6 +170,12 @@ Current codes:
 | `FileWriteFailed` | 103 | `FileSystem` | `Recoverable` |
 | `InvalidProject` | 200 | `Project` | `Recoverable` |
 | `UnsupportedMediaFormat` | 300 | `Media` | `Recoverable` |
+| `CommandNotFound` | 400 | `Command` | `Recoverable` |
+| `CommandAlreadyRegistered` | 401 | `Command` | `Recoverable` |
+| `CommandInvalidContext` | 402 | `Command` | `Recoverable` |
+| `CommandUnavailable` | 403 | `Command` | `Recoverable` |
+| `CommandShortcutConflict` | 404 | `Command` | `Recoverable` |
+| `CommandRegistryClosed` | 405 | `Command` | `Recoverable` |
 
 `toString(ErrorCode)` and `toString(ErrorCategory)` return stable diagnostic
 names. `isKnownErrorCode` and `isKnownErrorCategory` validate values that came
@@ -387,7 +395,7 @@ information; the boundary decides.
 
 ## 10. Application-level error boundaries
 
-Keymist has three boundaries today:
+Keymist has four boundaries today:
 
 1. **`main()`** wraps application construction and `run()` in `try`/`catch`.
    A `std::exception` is converted with `fromException`, reported, and followed
@@ -401,6 +409,12 @@ Keymist has three boundaries today:
    recorded, reported once, and followed by reverse-order cleanup. The process
    exits with `ApplicationExitCode::StartupFailure` and the main window is never
    shown.
+4. **`CommandRegistry`** contains exceptions from availability providers and
+   command handlers, converting them into `InternalFailure` errors with module
+   `commands` and execution context. Expected handler failures remain `Result`
+   values with their original code/category preserved. The Qt `CommandAction`
+   adapter reports a failed execution once at the user interaction boundary and
+   never turns it into success. See [Command system](COMMAND_SYSTEM.md).
 
 These boundaries are last resorts. They log diagnostics and fail the current
 operation; they do not pretend the operation succeeded and they do not attempt

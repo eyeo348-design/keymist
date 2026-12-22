@@ -10,8 +10,10 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 
 add_library(keymist_ui STATIC
+    include/keymist/ui/CommandAction.h
     include/keymist/ui/MainWindow.h
     include/keymist/ui/SettingsDialog.h
+    src/CommandAction.cpp
     src/MainWindow.cpp
     src/SettingsDialog.cpp
 )
@@ -22,6 +24,7 @@ target_include_directories(keymist_ui PUBLIC
 )
 
 target_link_libraries(keymist_ui PUBLIC
+    keymist_commands
     keymist_configuration
     keymist_core
     keymist_compile_options

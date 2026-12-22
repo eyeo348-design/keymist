@@ -46,7 +46,7 @@ projects those paths point to.
 | `ConfigurationService` | Loads and saves the INI file, validates values, applies defaults, tracks pending changes, owns the recent-projects list, and applies complete settings snapshots |
 | `SettingsDraft` | Non-visual editable copy used by the settings dialog; tracks the baseline, dirty state, validation, defaults, and clear-list request |
 | `Application` | Creates the service during startup, restores window geometry when enabled, opens the settings dialog, and saves during shutdown |
-| `MainWindow` | Provides the Qt geometry data through inherited `saveGeometry()` / `restoreGeometry()` and exposes **File > Settings**; it does not know about persistence |
+| `MainWindow` | Provides the Qt geometry data through inherited `saveGeometry()` / `restoreGeometry()` and owns the registry-backed File menu `CommandAction`s; it does not know about persistence or command behavior |
 | `SettingsDialog` | Qt Widgets dialog that edits a draft and calls the service only on Apply/OK |
 | `ApplicationPaths` | Supplies the platform configuration directory through `QStandardPaths` |
 
@@ -271,25 +271,30 @@ Startup order in `Application::startUp()`:
 2. Initialize logging.
 3. Initialize error-handling integration (already value-based).
 4. Create and load the configuration service.
-5. Construct the main window, connect **File > Settings**, and restore its
-   geometry when `ui/restoreWindowGeometry` is enabled.
-6. Connect shutdown handlers.
-7. Mark the lifecycle ready and start the event loop.
+5. Create the command registry and register the real application commands.
+6. Construct the main window with the registry and add the registry-backed
+   **File > Settings** and **File > Exit** actions, then restore its geometry
+   when `ui/restoreWindowGeometry` is enabled.
+7. Connect shutdown handlers.
+8. Mark the lifecycle ready and start the event loop.
 
-**File > Settings** opens a modal `SettingsDialog` owned by `Application`. The
-dialog edits a `SettingsDraft`; Apply and OK call
-`ConfigurationService::applySettings()`, while Cancel discards the draft. The
-application passes identity and build metadata to the dialog but keeps
-persistence in the service.
+**File > Settings** is the `application.settings.open` command. Its registered
+handler invokes `Application::openSettings()`, which opens a modal
+`SettingsDialog` owned by `Application`. The dialog edits a `SettingsDraft`;
+Apply and OK call `ConfigurationService::applySettings()`, while Cancel discards
+the draft. The application passes identity and build metadata to the dialog but
+keeps persistence in the service. See [Command system](COMMAND_SYSTEM.md).
 
 Shutdown runs cleanup in reverse order:
 
 1. Stop accepting work (`aboutToQuit` requests shutdown).
 2. `shutdownMainWindow()` stores the current geometry in the service when
-   geometry restoration is enabled, then releases the window.
-3. `shutdownConfiguration()` calls `save()` and reports a write failure once.
-4. Logging is flushed and shut down.
-5. The lifecycle reaches `Stopped`.
+   geometry restoration is enabled, then releases the window and its command
+   actions.
+3. `shutdownCommands()` shuts down and releases the command registry.
+4. `shutdownConfiguration()` calls `save()` and reports a write failure once.
+5. Logging is flushed and shut down.
+6. The lifecycle reaches `Stopped`.
 
 The configuration service is registered before the main window, so its cleanup
 runs after the main window has contributed its geometry. This is the ordering

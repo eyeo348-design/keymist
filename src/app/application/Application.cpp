@@ -2,6 +2,8 @@
 
 #include "application/ApplicationExitCode.h"
 #include "configuration/ConfigurationService.h"
+#include "keymist/commands/CommandContext.h"
+#include "keymist/commands/CommandRegistry.h"
 #include "keymist/core/errors/ErrorHandler.h"
 #include "keymist/core/logging/Logger.h"
 #include "keymist/ui/MainWindow.h"
@@ -9,7 +11,6 @@
 #include "logging/QtLogAdapter.h"
 
 #include <QCoreApplication>
-#include <QMessageBox>
 #include <QString>
 #include <QtGlobal>
 
@@ -193,6 +194,18 @@ bool Application::startUp()
 
     KEYMIST_LOG_INFO("Initialized: configuration");
 
+    const auto commandStage = lifecycle_.initialize(
+        "commands", [this]() { return initializeCommands(); },
+        [this]() { shutdownCommands(); });
+
+    if (!commandStage)
+    {
+        reportStartupFailure(commandStage.error());
+        return false;
+    }
+
+    KEYMIST_LOG_INFO("Initialized: commands");
+
     const auto window = lifecycle_.initialize(
         "main window", [this]() { return initializeMainWindow(); },
         [this]() { shutdownMainWindow(); });
@@ -360,15 +373,42 @@ core::errors::Result<void> Application::initializeConfiguration()
     return core::errors::Result<void>::success();
 }
 
+core::errors::Result<void> Application::initializeCommands()
+{
+    commandRegistry_ = std::make_unique<commands::CommandRegistry>();
+
+    const auto registered = app::commands::registerApplicationCommands(
+        *commandRegistry_, *this);
+
+    if (!registered)
+    {
+        return registered;
+    }
+
+    return core::errors::Result<void>::success();
+}
+
 core::errors::Result<void> Application::initializeMainWindow()
 {
+    if (!commandRegistry_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::InternalFailure,
+                   "Cannot create the main window without a command registry")
+            .withModule("application")
+            .withContext("during main window initialization");
+    }
+
     // make_unique may throw std::bad_alloc; the lifecycle converts exceptions
     // from startup actions into a structured error.
-    mainWindow_ = std::make_unique<ui::MainWindow>();
-    mainWindow_->setSettingsAvailable(configuration_ != nullptr);
+    mainWindow_ = std::make_unique<ui::MainWindow>(
+        *commandRegistry_, commands::CommandContext::application());
 
-    connect(mainWindow_.get(), &ui::MainWindow::settingsRequested, this,
-            [this]() { openSettingsDialog(); });
+    // The application layer owns the menu composition; the window owns the
+    // resulting Qt actions and dispatches them through the shared registry.
+    mainWindow_->addFileCommand(app::commands::openSettingsCommandId());
+    mainWindow_->addFileSeparator();
+    mainWindow_->addFileCommand(app::commands::exitCommandId());
 
     restoreMainWindowGeometry();
     return core::errors::Result<void>::success();
@@ -407,20 +447,30 @@ void Application::restoreMainWindowGeometry()
     // screen geometry check is required here.
 }
 
-void Application::openSettingsDialog()
+bool Application::isSettingsAvailable() const noexcept
+{
+    return configuration_ != nullptr;
+}
+
+core::errors::Result<void> Application::openSettingsDialog()
 {
     if (!mainWindow_)
     {
-        return;
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Cannot open settings without an active main window")
+            .withModule("application")
+            .withContext("while opening application settings");
     }
 
     if (!configuration_)
     {
-        QMessageBox::information(
-            mainWindow_.get(), tr("Settings"),
-            tr("Application settings are unavailable because no configuration "
-               "directory could be resolved."));
-        return;
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Application settings are unavailable because no "
+                   "configuration directory could be resolved")
+            .withModule("application")
+            .withContext("while opening application settings");
     }
 
     ui::SettingsDialogInfo info;
@@ -434,6 +484,36 @@ void Application::openSettingsDialog()
     ui::SettingsDialog dialog(*configuration_, std::move(info),
                               mainWindow_.get());
     dialog.exec();
+
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::openSettings()
+{
+    return openSettingsDialog();
+}
+
+core::errors::Result<void> Application::exitApplication()
+{
+    if (!mainWindow_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Cannot exit without an active main window")
+            .withModule("application")
+            .withContext("while closing the application");
+    }
+
+    if (!mainWindow_->close())
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::OperationCancelled,
+                   "The main window did not accept the close request")
+            .withModule("application")
+            .withContext("while closing the application");
+    }
+
+    return core::errors::Result<void>::success();
 }
 
 void Application::shutdownMainWindow()
@@ -451,6 +531,17 @@ void Application::shutdownMainWindow()
     }
 
     mainWindow_.reset();
+}
+
+void Application::shutdownCommands() noexcept
+{
+    if (!commandRegistry_)
+    {
+        return;
+    }
+
+    commandRegistry_->shutdown();
+    commandRegistry_.reset();
 }
 
 void Application::shutdownConfiguration()

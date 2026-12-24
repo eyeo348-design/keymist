@@ -21,6 +21,11 @@ namespace keymist::ui
 class MainWindow;
 }
 
+namespace keymist::application
+{
+class ApplicationServices;
+}
+
 namespace keymist::configuration
 {
 class ConfigurationService;
@@ -66,10 +71,12 @@ private:
     core::errors::Result<void> initializeRuntimeEnvironment();
     core::errors::Result<void> initializeLogging();
     core::errors::Result<void> initializeConfiguration();
+    core::errors::Result<void> initializeApplicationServices();
     core::errors::Result<void> initializeCommands();
     core::errors::Result<void> initializeMainWindow();
     void shutdownMainWindow();
     void shutdownCommands() noexcept;
+    void shutdownApplicationServices() noexcept;
     void shutdownConfiguration();
     void restoreMainWindowGeometry();
     [[nodiscard]] core::errors::Result<void> openSettingsDialog();
@@ -81,6 +88,7 @@ private:
     ApplicationPaths paths_;
     ApplicationLifecycle lifecycle_;
     std::unique_ptr<configuration::ConfigurationService> configuration_;
+    std::unique_ptr<application::ApplicationServices> applicationServices_;
     std::unique_ptr<commands::CommandRegistry> commandRegistry_;
     std::unique_ptr<ui::MainWindow> mainWindow_;
     bool loggingInitialized_ = false;

@@ -9,9 +9,11 @@ commands, the `keymist_core` logging, error-handling, core-type,
 UUID, timebase, and frame-rate/video-standards foundations, the Qt-independent
 in-memory `keymist_project` domain model with its timeline data model, the
 Qt-independent `keymist_project_io` project-file library, the Qt-independent
-`keymist_media` source and metadata model with its probing service, and the
-toolchain check; the design will be refined through architecture decision records
-as modules are implemented.
+`keymist_media` source and metadata model with its probing service, the
+Qt-independent application services layer for project sessions, media import,
+and sequence-level timeline coordination, and the toolchain check; the design
+will be refined through architecture decision records as modules are
+implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
 [Project structure](PROJECT_STRUCTURE.md).
@@ -37,6 +39,7 @@ The physical directory layout, header conventions, and dependency rules are in
 | `src/media` | Qt-independent media source and technical metadata model: stable source identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, and validation. A Qt-free probing service inspects container and stream headers through an optional external `ffprobe` executable and normalizes the result. It does not decode, play, render, or serialize. See [Media data model](MEDIA_DATA_MODEL.md) and [Media probing](MEDIA_PROBING.md). |
 | `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, and validation. Qt-free and filesystem-free. Project media assets reference `keymist_media` sources by identity. See [Project data model](PROJECT_DATA_MODEL.md) and [Timeline data model](TIMELINE_DATA_MODEL.md). |
 | `src/project_io` | Project-file persistence: strict JSON schema, deterministic writer, transactional loader, version checks, resource limits, media path resolution, and atomic save. Constructs and validates `keymist_project` values and never touches media. See [Project serialization](PROJECT_SERIALIZATION.md). |
+| `src/application` | Qt-independent application services: one active `ProjectSession` with project create/open/save/save-as/close, unsaved-change protection, and transactional replacement; two-phase media import over the probe service; sequence add/remove timeline coordination; and explicit dependency-owned `ApplicationServices` composition. It owns no domain model, JSON, media decoding, process execution, or Qt code. See [Application services](APPLICATION_SERVICES.md). |
 | `src/timeline` | Reserved for future timeline editing operations, undo/redo, and time mapping layered on the project-owned timeline data. No separate timeline data model is introduced here. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
 | `src/audio` | Audio mixing, sample conversion, and monitoring. |
@@ -45,7 +48,8 @@ The physical directory layout, header conventions, and dependency rules are in
 ## Intended dependency direction
 
 ```text
-app           -> ui, configuration, project_io, project, media, timeline, audio, effects, commands, core
+app           -> application, ui, configuration, project_io, project, media, timeline, audio, effects, commands, core
+application   -> project_io, project, media, core
 ui            -> commands, configuration, core (and later model modules through public headers)
 configuration -> core
 commands      -> core
@@ -72,6 +76,15 @@ core          -> C++ standard library only
 - `project_io` owns project persistence and depends on `project`, `media`, and
   `core`. It is a boundary around the domain; no domain module depends on it.
   Saving and loading construct and validate ordinary domain values.
+- `application` owns session-level coordination and depends on `project_io`,
+  `project`, `media`, and `core`; no domain or infrastructure module depends on
+  it, and it has no Qt or `commands` dependency. `ApplicationServices` composes
+  `ProjectSession`, `ProbeService`, `MediaImportService`, and `TimelineService`
+  by explicit value ownership in dependency order, so borrowing services are
+  destroyed before the session and the probe service joins its workers before
+  the session is released. Command handlers that invoke services are wired at
+  the composition root with explicit references. See
+  [Application services](APPLICATION_SERVICES.md).
 - Timeline placement, tracks, clips, markers, link groups, gaps, and duration are
   owned by `project`. A future `timeline` module will hold editing operations and
   depend on `project`; it will not create a second sequence/track/clip model.
@@ -105,6 +118,10 @@ analysis copies its inputs, works off-thread,
 and returns values to the owning thread. The probe service provides the bounded
 worker pool, per-file timeout, cancellation, and progress reporting described in
 [Media probing](MEDIA_PROBING.md); it never mutates a project or catalog.
+Application services are single-owner values: media-import preparation may run
+on a probe worker and callback with prepared value data only, while commit into
+the active project happens on the owning thread. See
+[Application services](APPLICATION_SERVICES.md).
 
 ## Open architectural questions
 

@@ -10,7 +10,8 @@ shell and lifecycle, a minimal Qt Widgets window, the Qt-independent
 logging, error-handling, core-type, UUID, timebase, and
 frame-rate/video-standards foundations, the in-memory `keymist_project` domain
 model with its timeline data model, the `keymist_project_io` JSON project-file
-library, the `keymist_media` metadata and probing model, and the toolchain
+library, the `keymist_media` metadata and probing model, the Qt-independent
+application services layer (`keymist_application`), and the toolchain
 check. The remaining module
 directories are reserved boundaries, not empty libraries. Media decoding and
 timeline editing are still future work.
@@ -222,6 +223,21 @@ Keymist/
 │   │       ├── ProjectSchema.h
 │   │       ├── ProjectSchema.cpp
 │   │       └── ProjectWriter.cpp
+│   ├── application/
+│   │   ├── CMakeLists.txt
+│   │   ├── include/
+│   │   │   └── keymist/
+│   │   │       └── application/
+│   │   │           ├── ApplicationServices.h
+│   │   │           ├── MediaImportService.h
+│   │   │           ├── ProjectSession.h
+│   │   │           └── TimelineService.h
+│   │   └── src/
+│   │       ├── ApplicationError.h
+│   │       ├── ApplicationServices.cpp
+│   │       ├── MediaImportService.cpp
+│   │       ├── ProjectSession.cpp
+│   │       └── TimelineService.cpp
 │   ├── media/
 │   │   ├── CMakeLists.txt
 │   │   ├── include/
@@ -339,11 +355,19 @@ Keymist/
 │   │   ├── project_validation_test.cpp
 │   │   ├── sequence_track_test.cpp
 │   │   └── timeline_model_test.cpp
-│   └── project_io/
+│   ├── project_io/
+│   │   ├── CMakeLists.txt
+│   │   ├── ProjectIoTestSupport.h
+│   │   ├── project_file_test.cpp
+│   │   └── project_serialization_test.cpp
+│   └── application/
 │       ├── CMakeLists.txt
-│       ├── ProjectIoTestSupport.h
-│       ├── project_file_test.cpp
-│       └── project_serialization_test.cpp
+│       ├── ApplicationTestSupport.h
+│       ├── application_services_test.cpp
+│       ├── command_integration_test.cpp
+│       ├── media_import_service_test.cpp
+│       ├── project_session_test.cpp
+│       └── timeline_service_test.cpp
 │
 ├── docs/
 │   ├── README.md
@@ -351,6 +375,7 @@ Keymist/
 │   │   ├── overview.md
 │   │   ├── APPLICATION_CONFIGURATION.md
 │   │   ├── APPLICATION_LIFECYCLE.md
+│   │   ├── APPLICATION_SERVICES.md
 │   │   ├── APPLICATION_SETTINGS_UI.md
 │   │   ├── COMMAND_SYSTEM.md
 │   │   ├── CORE_TYPES.md
@@ -375,7 +400,7 @@ Keymist/
 ```
 
 `src/app`, `src/ui`, `src/core`, `src/commands`, `src/media`, `src/project`,
-and `src/project_io` contain the production code today. The `.gitkeep` files reserve
+`src/project_io`, and `src/application` contain the production code today. The `.gitkeep` files reserve
 the remaining module and resource boundaries without adding empty source files or
 meaningless targets.
 
@@ -417,6 +442,7 @@ convention.
 | `src/media/` | Media metadata, file identification, importing, source abstractions, and future FFmpeg integration. |
 | `src/project/` | In-memory project domain model: metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, and validation. Serialization, loading, saving, import, and relinking are outside this target. |
 | `src/project_io/` | Project-file format and filesystem access: strict JSON reader/writer, schema, version checks, media path resolution, transactional load, and atomic save. Depends on `project`, `media`, and `core`; never probes or opens media. |
+| `src/application/` | Qt-independent application services: active `ProjectSession`, project lifecycle and unsaved-change protection, transactional project replacement, two-phase media import and probing coordination, and sequence-level timeline operations. Owns explicit service composition and no domain model, JSON, media decoding, or Qt code. |
 | `src/timeline/` | Reserved for future timeline editing operations, undo/redo, and time mapping layered on the project-owned timeline data. |
 | `src/audio/` | Audio sources, playback, routing, and processing interfaces. |
 | `src/effects/` | Effect definitions, parameters, processing interfaces, and future effect implementations. |
@@ -447,16 +473,19 @@ logic.
   `SettingsDraft` model. It is built only when the application is enabled, and it
   is tested headlessly with Qt Core.
 - `keymist` is the Qt executable. It adds `Application`, `ApplicationPaths`,
-  the Qt log adapter, and the main entry point. It links `keymist_lifecycle`,
-  `keymist_configuration`, `keymist_ui`, and `keymist_core`.
+  the Qt log adapter, and the main entry point. It links `keymist_application`,
+  `keymist_lifecycle`, `keymist_configuration`, `keymist_ui`, and
+  `keymist_core`.
 
 The `MainWindow` and `SettingsDialog` are widgets, so they live in `src/ui`, not
 in `src/app/window`. The application module owns lifecycle, configuration, the
 command registry, the real command host callbacks, and the decision to open the
 dialog; the UI module owns widgets and the registry-backed QAction adapter. The
 states, startup order, shutdown, and exit codes are documented in
-[Application lifecycle](APPLICATION_LIFECYCLE.md); the settings model, storage,
-validation, and migrations are documented in
+[Application lifecycle](APPLICATION_LIFECYCLE.md); the project session, media
+import, timeline coordination, service ownership, and background-work rules are
+documented in [Application services](APPLICATION_SERVICES.md); the settings
+model, storage, validation, and migrations are documented in
 [Application configuration](APPLICATION_CONFIGURATION.md); the dialog and its
 action semantics are documented in
 [Application settings UI](APPLICATION_SETTINGS_UI.md); commands and shortcuts
@@ -544,6 +573,26 @@ Project persistence lives in `keymist_project_io`, not in this target. See
 [Project serialization](PROJECT_SERIALIZATION.md) for the file format, version
 policy, resource limits, safe save, and transactional load.
 
+### `src/application/`
+
+The Qt-independent application services layer. It owns the active project
+session, its path, dirty bit, validation report, and clock; the two-phase media
+import workflow over `keymist_project`, `keymist_media`, and `keymist_project_io`;
+the add/remove sequence timeline coordination; and the explicit
+`ApplicationServices` composition object. It never contains Qt, widgets, JSON,
+probing processes, media decoding, or domain algorithms, and the domain and
+`project_io` modules never depend on it.
+
+`ProjectSession` owns project lifecycle operations and validates every mutation
+before publishing it. `MediaImportService` borrows the session and probe
+service, prepares outside the project, and commits only on the owning thread
+through the session. `TimelineService` owns only the sequence operations that
+exist in the domain today. `ApplicationServices` owns its dependencies in the
+order `ProjectSession -> ProbeService -> MediaImportService -> TimelineService`
+so cleanup runs in reverse and no service outlives what it borrows. The
+composition root links `keymist_application` and creates the aggregate during
+startup. See [Application services](APPLICATION_SERVICES.md).
+
 ### `src/project_io/`
 
 The Qt-independent project-file library. It owns the on-disk schema, the strict
@@ -602,7 +651,10 @@ logging, error-handling, core-type, timebase, UUID, and video GoogleTest suites,
 `tests/commands/` contains the Qt-independent command identifier, registry,
 execution, and shortcut suites, `tests/project/` contains the Qt-independent
 project model and validation suites, `tests/project_io/` contains the
-project-file round-trip, version, corruption, filesystem, and path suites, and
+project-file round-trip, version, corruption, filesystem, and path suites,
+`tests/application/` contains the Qt-independent project-session, media-import,
+timeline-service, command-to-service bridge, and application-services wiring
+and lifetime suites, and
 `tests/app/` contains the Qt-independent application lifecycle and application
 command tests, the headless configuration tests, and conditionally the Qt
 action adapter tests (built only when `keymist_ui` is available and run with the
@@ -663,7 +715,8 @@ standard CMake, compiler, or Git command already solves the problem.
 The intended dependency direction is:
 
 ```text
-app           -> ui, configuration, project_io, project, media, timeline, audio, effects, commands, core
+app           -> application, ui, configuration, project_io, project, media, timeline, audio, effects, commands, core
+application   -> project_io, project, media, core
 ui            -> commands, configuration, core (and later model modules through public headers)
 configuration -> core
 commands      -> core
@@ -695,6 +748,13 @@ stable rules are:
   `project_io`; persistence is a boundary around the domain, not part of it.
   `media` never depends on `project`. Cross-model dependencies are added only
   when they are justified, documented, and acyclic.
+- `application` is Qt-independent and coordinates the existing domain and
+  infrastructure modules for active project sessions, media import, and
+  sequence-level timeline operations. It depends on `project_io`, `project`,
+  `media`, and `core`, but none of those modules depends on `application`. It
+  does not depend on `commands`, `ui`, or Qt. `app` owns one
+  `ApplicationServices` aggregate; future command handlers invoke services
+  through explicit references wired at the composition level.
 - Timeline placement, sequences, tracks, clips, markers, link groups, gaps, and
   duration are owned by `project`. A future `timeline` operation layer depends on
   `project` and must not duplicate those values.
@@ -740,6 +800,7 @@ The current targets are:
 | `keymist_media` | Static library | Qt-independent media source and technical metadata model: identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, catalog, and validation. No probing, decoding, playback, or serialization. |
 | `keymist_project` | Static library | Qt-independent in-memory project model: document ownership, sequences, tracks, clips, timeline placement, markers, link groups, media assets referencing `MediaSourceId`, bins, and validation. |
 | `keymist_project_io` | Static library | Qt-independent project-file format: strict JSON reader/writer, schema, version checks, media path resolution, transactional load, and atomic save. |
+| `keymist_application` | Static library | Qt-independent application services: project session lifecycle and transactional replacement, two-phase media import, sequence-level timeline workflows, and explicit service composition. |
 | `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, cleanup stack, and real application command definitions/host interface. |
 | `keymist_configuration` | Static library | Qt Core application settings service, INI persistence backend, and non-visual settings draft model. |
 | `keymist_ui` | Static library | Qt Widgets interface: main window, registry-backed `CommandAction` adapter, and application settings dialog. |
@@ -750,6 +811,7 @@ The current targets are:
 | `keymist_media_tests` | Executable | GoogleTest suites for the media source and metadata model, discovered as individual CTest entries. |
 | `keymist_project_tests` | Executable | GoogleTest suites for the project model and validation, discovered as individual CTest entries. |
 | `keymist_project_io_tests` | Executable | GoogleTest suites for project-file round trips, versioning, corruption, limits, filesystem safety, and media paths, discovered as individual CTest entries. |
+| `keymist_application_tests` | Executable | GoogleTest suites for project-session lifecycle, media-import coordination, timeline-service operations, command-to-service integration, and ApplicationServices wiring and lifetimes, discovered as individual CTest entries. |
 | `keymist_app_tests` | Executable | GoogleTest suites for the application lifecycle and real application command registration/invocation, discovered as individual CTest entries. |
 | `keymist_configuration_tests` | Executable | Headless GoogleTest suite for application settings, discovered as individual CTest entries. |
 | `keymist_ui_tests` | Executable | Conditional Qt action adapter tests (built only when `keymist_ui` exists), discovered as individual CTest entries and run with the offscreen Qt platform. |
@@ -760,6 +822,7 @@ The current targets are:
 | New work | Location |
 | --- | --- |
 | Application startup or shutdown | `src/app/` |
+| Active project session, project lifecycle, media-import coordination, sequence-level timeline service, or application service composition | `src/application/include/keymist/application/`, `src/application/src/` |
 | Application preference or settings persistence | `src/app/configuration/` |
 | Command ID, metadata, registry, context, availability, shortcut model, or application command registration | `src/commands/include/keymist/commands/`, `src/commands/src/`, or `src/app/application/ApplicationCommands.*` for real application commands |
 | Settings dialog or settings-specific widget | `src/ui/include/keymist/ui/`, `src/ui/src/` |

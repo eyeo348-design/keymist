@@ -19,6 +19,7 @@ add_subdirectory(commands)
 add_subdirectory(media)
 add_subdirectory(project)
 add_subdirectory(project_io)
+add_subdirectory(application)
 
 if(KEYMIST_BUILD_APP)
     add_subdirectory(app/configuration)

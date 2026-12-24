@@ -10,7 +10,9 @@ entries into `QAction`s and never implements or owns command behavior.
 This document describes the implemented design. For surrounding module
 boundaries, see [Architecture overview](overview.md) and
 [Project structure](PROJECT_STRUCTURE.md). For lifecycle integration, see
-[Application lifecycle](APPLICATION_LIFECYCLE.md). For error values see
+[Application lifecycle](APPLICATION_LIFECYCLE.md). For application-service
+boundaries and the command-to-service delegation pattern, see
+[Application services](APPLICATION_SERVICES.md). For error values see
 [Error handling](ERROR_HANDLING.md).
 
 ## 1. Scope and current integration
@@ -29,9 +31,11 @@ configuration directory is available. The Exit command is always available
 while the application window exists.
 
 Deliberately not implemented: commands for project editing, media import,
-playback, rendering, export, trimming, or any other operation that does not
-exist yet. There are also no placeholder commands and no shortcut
-customization UI.
+playback, rendering, export, trimming, or any other user-facing operation that
+does not exist yet. Project-session, media-import, and sequence-level timeline
+application services exist, but no project/media/timeline commands are
+registered because those UI workflows do not exist yet. There are also no
+placeholder commands and no shortcut customization UI.
 
 ## 2. Architecture and ownership
 
@@ -67,8 +71,10 @@ Rules:
   shutdown the main window is released before the command registry is shut down
   and released.
 - Command handlers capture their real dependencies explicitly (the
-  `Application` host in the current commands). They do not look dependencies up
-  globally.
+  `Application` host in the current commands, or an exact application-service
+  reference in future handlers). They do not look dependencies up globally.
+  Command handlers forward service `Result` values without translating codes;
+  services do not know commands exist.
 - The registry is used on the application/GUI thread only. It has no internal
   locks by design, which also allows a handler to invoke or shut down the same
   registry reentrantly without deadlocking.

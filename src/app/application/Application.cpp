@@ -2,10 +2,13 @@
 
 #include "application/ApplicationExitCode.h"
 #include "configuration/ConfigurationService.h"
+#include "keymist/application/ApplicationServices.h"
 #include "keymist/commands/CommandContext.h"
 #include "keymist/commands/CommandRegistry.h"
 #include "keymist/core/errors/ErrorHandler.h"
 #include "keymist/core/logging/Logger.h"
+#include "keymist/core/types/Version.h"
+#include "keymist/media/probe/FfprobeBackend.h"
 #include "keymist/ui/MainWindow.h"
 #include "keymist/ui/SettingsDialog.h"
 #include "logging/QtLogAdapter.h"
@@ -194,6 +197,19 @@ bool Application::startUp()
 
     KEYMIST_LOG_INFO("Initialized: configuration");
 
+    const auto services = lifecycle_.initialize(
+        "application services",
+        [this]() { return initializeApplicationServices(); },
+        [this]() { shutdownApplicationServices(); });
+
+    if (!services)
+    {
+        reportStartupFailure(services.error());
+        return false;
+    }
+
+    KEYMIST_LOG_INFO("Initialized: application services");
+
     const auto commandStage = lifecycle_.initialize(
         "commands", [this]() { return initializeCommands(); },
         [this]() { shutdownCommands(); });
@@ -373,6 +389,31 @@ core::errors::Result<void> Application::initializeConfiguration()
     return core::errors::Result<void>::success();
 }
 
+core::errors::Result<void> Application::initializeApplicationServices()
+{
+    const auto version = core::types::Version::parse(metadata_.version);
+
+    if (!version)
+    {
+        return core::errors::Result<void>::failure(
+            version.error().withContext(
+                "during application services initialization"));
+    }
+
+    application::ApplicationServices::Dependencies dependencies;
+    dependencies.applicationVersion = version.value();
+    dependencies.probeBackend =
+        std::make_unique<media::probe::FfprobeBackend>();
+
+    // The services are owned for the rest of the application lifetime. The
+    // project session, probe workers, media import, and timeline services are
+    // destroyed in reverse construction order during shutdown.
+    applicationServices_ = std::make_unique<application::ApplicationServices>(
+        std::move(dependencies));
+
+    return core::errors::Result<void>::success();
+}
+
 core::errors::Result<void> Application::initializeCommands()
 {
     commandRegistry_ = std::make_unique<commands::CommandRegistry>();
@@ -542,6 +583,13 @@ void Application::shutdownCommands() noexcept
 
     commandRegistry_->shutdown();
     commandRegistry_.reset();
+}
+
+void Application::shutdownApplicationServices() noexcept
+{
+    // Destroying the aggregate stops the probe workers and then releases the
+    // session; no service outlives its dependencies.
+    applicationServices_.reset();
 }
 
 void Application::shutdownConfiguration()

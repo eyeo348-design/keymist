@@ -93,6 +93,7 @@ if(KEYMIST_BUILD_APP)
     )
 
     target_link_libraries(keymist PRIVATE
+        keymist_application
         keymist_configuration
         keymist_lifecycle
         keymist_core

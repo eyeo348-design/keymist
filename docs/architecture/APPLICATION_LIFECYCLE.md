@@ -24,7 +24,7 @@ and the Qt executable:
 | `ApplicationExitCode` | `application/ApplicationExitCode.h` | Small process exit-code policy. |
 | `ApplicationMetadata` | `application/ApplicationMetadata.h`, `.cpp` | Name, version, build type, and optional commit, compiled from CMake values. |
 | `ApplicationPaths` | `application/ApplicationPaths.h`, `.cpp` | Per-user data, configuration, cache, and log locations through Qt. |
-| `Application` | `application/Application.h`, `.cpp` | `QApplication` subclass that runs the startup sequence, owns the command registry and the window, enters the event loop, and coordinates shutdown. |
+| `Application` | `application/Application.h`, `.cpp` | `QApplication` subclass that runs the startup sequence, owns the application services, command registry, and window, enters the event loop, and coordinates shutdown. |
 | `main` | `main.cpp` | Thin process boundary and last-resort exception handler. |
 
 `keymist_lifecycle` is a small static library containing the Qt-independent
@@ -43,6 +43,7 @@ Application (QApplication)
   |-- ApplicationLifecycle   state, ordered steps, cleanup stack
   |-- ApplicationPaths       resolved once at startup
   |-- ConfigurationService   owned by unique_ptr when a config directory exists
+  |-- ApplicationServices    owned by unique_ptr; project session, probe pool, media import, timeline
   |-- CommandRegistry        owned by unique_ptr; registered commands and shortcuts
   |-- ui::MainWindow         owned by unique_ptr; adapts commands to Qt actions
   |-- Logger                 existing process-wide logging facade
@@ -165,30 +166,45 @@ The implemented order is:
      value types, and `report()` uses the logger when it is available.
    - Before the logger is initialized, `report()` falls back to `stderr`.
    - Startup logs that the integration is ready.
-7. **Commands** (required):
+7. **Configuration** (required):
+   - `Application` creates and owns the `ConfigurationService` and loads the
+     INI-backed application settings. Initialization failures stop startup with
+     a structured error. The service and its settings are documented in
+     [Application configuration](APPLICATION_CONFIGURATION.md).
+8. **Application services** (required):
+   - `Application` parses the compiled application version and creates the
+     single `ApplicationServices` aggregate with a real `FfprobeBackend`.
+   - The aggregate owns `ProjectSession`, `ProbeService`, `MediaImportService`,
+     and `TimelineService` in dependency order. Startup does not automatically
+     create or open a project.
+   - Version parsing or construction failures stop startup with a structured
+     error. See [Application services](APPLICATION_SERVICES.md).
+9. **Commands** (required):
    - `Application` creates and owns the single `CommandRegistry`.
    - `registerApplicationCommands()` registers the real application commands
      (`application.settings.open` and `application.exit`) against the
      `ApplicationCommandHost` implemented by `Application`.
    - Registration failures (duplicate IDs, invalid definitions, shortcut
      conflicts) fail the step with a structured command error.
-8. **Main window** (required):
-   - `ui::MainWindow` is created with the command registry and the
-     `Application` command context, and is owned by `std::unique_ptr`.
-   - The application layer adds the real application commands to the File menu
-     as registry-backed `CommandAction` objects.
-   - It is not shown yet.
-9. **Shutdown handlers**:
-   - `QCoreApplication::aboutToQuit` is connected to a handler that logs the
-     event and requests shutdown.
-10. `ApplicationLifecycle::markReady()` moves `Initializing -> Ready`.
-11. `ApplicationLifecycle::markRunning()` moves `Ready -> Running`.
-12. The main window is shown.
-13. `QApplication::exec()` starts the Qt event loop exactly once.
+10. **Main window** (required):
+    - `ui::MainWindow` is created with the command registry and the
+      `Application` command context, and is owned by `std::unique_ptr`.
+    - The application layer adds the real application commands to the File menu
+      as registry-backed `CommandAction` objects.
+    - It is not shown yet.
+11. **Shutdown handlers**:
+    - `QCoreApplication::aboutToQuit` is connected to a handler that logs the
+      event and requests shutdown.
+12. `ApplicationLifecycle::markReady()` moves `Initializing -> Ready`.
+13. `ApplicationLifecycle::markRunning()` moves `Ready -> Running`.
+14. The main window is shown.
+15. `QApplication::exec()` starts the Qt event loop exactly once.
 
-No startup step is invented for a subsystem that does not exist. There are no
-media, project, timeline, audio, or effects services yet, so they are absent
-from the sequence. They are added when they have real initialization work.
+No startup step is invented for a subsystem that does not exist. Real
+project-session, probing, media-import, and sequence-level timeline services
+are now initialized by the application services stage; audio/effects services,
+media decoding, and timeline editing do not exist yet, so they are absent from
+the sequence. They are added when they have real initialization work.
 
 ## 5. Initialization ownership
 
@@ -273,6 +289,10 @@ The normal shutdown path is:
    initialization order:
    - the main window is released, destroying its registry-backed actions;
    - the command registry is shut down and released;
+   - application services are reset in reverse composition order:
+     `TimelineService` and `MediaImportService` are released, then
+     `ProbeService` stops accepting work, cancels and joins its workers, and
+     finally `ProjectSession` is released;
    - configuration is saved and released;
    - logging is shut down last (Qt handler removed, shutdown logged, file
      flushed and closed).
@@ -285,8 +305,8 @@ Because the operation is idempotent, cleanup never runs twice.
 
 ### Background workers
 
-No background workers exist in 0.1.0. When they are added, they must participate
-in shutdown as follows:
+`ProbeService`, owned by `ApplicationServices`, is the current background
+worker pool. It participates in shutdown as follows:
 
 - The owning component stops accepting new work when shutdown is requested.
 - It signals cancellation through its own supported mechanism.
@@ -306,7 +326,8 @@ Ownership rules:
 
 - Prefer automatic storage for simple values.
 - Use `std::unique_ptr` for dynamic single ownership. The configuration
-  service, command registry, and main window are the current examples.
+  service, application services aggregate, command registry, and main window
+  are the current examples.
 - Follow Qt parent-child ownership inside widgets. `MainWindow` parents its
   central widget, layout, label, and added `CommandAction` objects to the
   window. The registry must outlive the actions that read it; the main window
@@ -342,9 +363,10 @@ Cleanup rules:
 - `Application::notify()` is the last-resort boundary for exceptions thrown by
   event handlers. It converts and reports them and returns `false`; it does not
   attempt to repair corrupted state.
-- `QApplication::exit()` is not called from background threads. No background
-  threads exist yet. Future code must request shutdown through the owning
-  component and let the application layer decide when to leave the event loop.
+- `QApplication::exit()` is not called from background threads. Probe worker
+  callbacks receive and produce value data only; future code must return
+  results to the owning thread, request shutdown through the owning component,
+  and let the application layer decide when to leave the event loop.
 - Qt automation (`AUTOMOC`, `AUTOUIC`, `AUTORCC`) is scoped to the Qt targets.
   `keymist_lifecycle` and its tests do not link Qt.
 

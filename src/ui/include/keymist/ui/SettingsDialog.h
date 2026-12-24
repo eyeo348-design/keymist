@@ -13,11 +13,11 @@ class QPushButton;
 class QSpinBox;
 class QStackedWidget;
 
-namespace keymist::configuration
+namespace keymist::application
 {
-class ConfigurationService;
+class ApplicationSettingsGateway;
 class SettingsDraft;
-} // namespace keymist::configuration
+} // namespace keymist::application
 
 namespace keymist::ui
 {
@@ -36,15 +36,17 @@ struct SettingsDialogInfo
 
 // Application settings dialog.
 //
-// The dialog edits a SettingsDraft and never talks to QSettings directly. Only
-// Apply and OK call the configuration service, so Cancel discards the draft and
-// a failed write leaves both the draft and the service in their previous state.
+// The dialog edits a SettingsDraft and never talks to QSettings or the concrete
+// configuration infrastructure. It only depends on the Qt-free
+// ApplicationSettingsGateway contract. Apply and OK pass the draft to the
+// gateway, so Cancel discards the draft and a failed write leaves both the
+// draft and the stored values in their previous state.
 class SettingsDialog final : public QDialog
 {
     Q_OBJECT
 
 public:
-    SettingsDialog(configuration::ConfigurationService &service,
+    SettingsDialog(application::ApplicationSettingsGateway &settings,
                    SettingsDialogInfo info, QWidget *parent = nullptr);
     ~SettingsDialog() override;
 
@@ -75,9 +77,9 @@ private:
     [[nodiscard]] bool confirmDiscard();
     void showSaveError(const QString &message);
 
-    configuration::ConfigurationService &service_;
+    application::ApplicationSettingsGateway &settings_;
     SettingsDialogInfo info_;
-    std::unique_ptr<configuration::SettingsDraft> draft_;
+    std::unique_ptr<application::SettingsDraft> draft_;
 
     QListWidget *navigation_ = nullptr;
     QStackedWidget *pages_ = nullptr;

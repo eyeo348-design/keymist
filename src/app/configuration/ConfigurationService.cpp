@@ -4,6 +4,7 @@
 #include "keymist/core/errors/ErrorHandler.h"
 #include "keymist/core/logging/Logger.h"
 
+#include <QByteArray>
 #include <QMetaType>
 #include <QSettings>
 #include <QString>
@@ -20,6 +21,18 @@
 
 namespace keymist::configuration
 {
+
+// Private storage adapter. Keeping QSettings behind this nested type means the
+// public ConfigurationService header does not mention or include any Qt type.
+struct ConfigurationService::SettingsBackend
+{
+    explicit SettingsBackend(const QString &path)
+        : settings(std::make_unique<QSettings>(path, QSettings::IniFormat))
+    {
+    }
+
+    std::unique_ptr<QSettings> settings;
+};
 
 namespace
 {
@@ -181,25 +194,24 @@ core::errors::Result<void> ConfigurationService::load()
 
     try
     {
-        settings_ = std::make_unique<QSettings>(toQString(settingsFile_),
-                                                QSettings::IniFormat);
+        backend_ = std::make_unique<SettingsBackend>(toQString(settingsFile_));
 
         // Force the file to be parsed before status() is inspected. A missing
         // file is not an error; QSettings simply reports no keys.
-        (void)settings_->allKeys();
+        (void)backend_->settings->allKeys();
 
-        if (settings_->status() != QSettings::NoError)
+        if (backend_->settings->status() != QSettings::NoError)
         {
             readOnly_ = true;
             return configurationError(
                 core::errors::ErrorCode::FileReadFailed,
                 "Cannot read the application settings file",
                 settingsFile_.string() + ": " +
-                    statusToString(settings_->status()));
+                    statusToString(backend_->settings->status()));
         }
 
         const QVariant versionValue =
-            settings_->value(QString::fromLatin1(kSchemaVersionKey));
+            backend_->settings->value(QString::fromLatin1(kSchemaVersionKey));
 
         if (!versionValue.isValid())
         {
@@ -251,13 +263,24 @@ core::errors::Result<void> ConfigurationService::load()
         }
 
         const QVariant geometryValue =
-            settings_->value(QString::fromLatin1(kMainWindowGeometryKey));
+            backend_->settings->value(QString::fromLatin1(kMainWindowGeometryKey));
 
         if (geometryValue.isValid())
         {
             if (geometryValue.metaType().id() == QMetaType::QByteArray)
             {
-                mainWindowGeometry_ = geometryValue.toByteArray();
+                const QByteArray bytes = geometryValue.toByteArray();
+
+                if (bytes.isEmpty())
+                {
+                    mainWindowGeometry_.clear();
+                }
+                else
+                {
+                    mainWindowGeometry_.assign(
+                        bytes.constData(),
+                        static_cast<std::size_t>(bytes.size()));
+                }
             }
             else
             {
@@ -269,7 +292,7 @@ core::errors::Result<void> ConfigurationService::load()
         }
 
         const QVariant restoreValue =
-            settings_->value(QString::fromLatin1(kRestoreWindowGeometryKey));
+            backend_->settings->value(QString::fromLatin1(kRestoreWindowGeometryKey));
 
         if (restoreValue.isValid())
         {
@@ -293,7 +316,7 @@ core::errors::Result<void> ConfigurationService::load()
         }
 
         const QVariant limitValue =
-            settings_->value(QString::fromLatin1(kRecentProjectsLimitKey));
+            backend_->settings->value(QString::fromLatin1(kRecentProjectsLimitKey));
 
         if (limitValue.isValid())
         {
@@ -337,7 +360,7 @@ core::errors::Result<void> ConfigurationService::load()
         }
 
         const QVariant recentValue =
-            settings_->value(QString::fromLatin1(kRecentProjectsKey));
+            backend_->settings->value(QString::fromLatin1(kRecentProjectsKey));
 
         if (recentValue.isValid())
         {
@@ -414,14 +437,14 @@ core::errors::Result<void> ConfigurationService::load()
             truncateRecentProjects();
         }
 
-        if (settings_->status() != QSettings::NoError)
+        if (backend_->settings->status() != QSettings::NoError)
         {
             readOnly_ = true;
             return configurationError(
                 core::errors::ErrorCode::FileReadFailed,
                 "Cannot read the application settings file",
                 settingsFile_.string() + ": " +
-                    statusToString(settings_->status()));
+                    statusToString(backend_->settings->status()));
         }
     }
     catch (...)
@@ -450,7 +473,7 @@ core::errors::Result<void> ConfigurationService::save()
         return core::errors::Result<void>::success();
     }
 
-    if (!settings_)
+    if (!backend_ || !backend_->settings)
     {
         return configurationError(
             core::errors::ErrorCode::InternalFailure,
@@ -475,26 +498,28 @@ core::errors::Result<void> ConfigurationService::save()
 
     try
     {
-        settings_->setValue(QString::fromLatin1(kSchemaVersionKey),
+        backend_->settings->setValue(QString::fromLatin1(kSchemaVersionKey),
                             schemaVersion_);
-        settings_->setValue(QString::fromLatin1(kRecentProjectsLimitKey),
+        backend_->settings->setValue(QString::fromLatin1(kRecentProjectsLimitKey),
                             recentProjectsLimit_);
-        settings_->setValue(QString::fromLatin1(kRestoreWindowGeometryKey),
+        backend_->settings->setValue(QString::fromLatin1(kRestoreWindowGeometryKey),
                             restoreWindowGeometry_);
 
-        if (mainWindowGeometry_.isEmpty())
+        if (mainWindowGeometry_.empty())
         {
-            settings_->remove(QString::fromLatin1(kMainWindowGeometryKey));
+            backend_->settings->remove(QString::fromLatin1(kMainWindowGeometryKey));
         }
         else
         {
-            settings_->setValue(QString::fromLatin1(kMainWindowGeometryKey),
-                                mainWindowGeometry_);
+            backend_->settings->setValue(
+                QString::fromLatin1(kMainWindowGeometryKey),
+                QByteArray(mainWindowGeometry_.data(),
+                           static_cast<qsizetype>(mainWindowGeometry_.size())));
         }
 
         if (recentProjects_.empty())
         {
-            settings_->remove(QString::fromLatin1(kRecentProjectsKey));
+            backend_->settings->remove(QString::fromLatin1(kRecentProjectsKey));
         }
         else
         {
@@ -505,11 +530,11 @@ core::errors::Result<void> ConfigurationService::save()
                 entries.append(toQString(path));
             }
 
-            settings_->setValue(QString::fromLatin1(kRecentProjectsKey),
+            backend_->settings->setValue(QString::fromLatin1(kRecentProjectsKey),
                                 entries);
         }
 
-        settings_->sync();
+        backend_->settings->sync();
     }
     catch (...)
     {
@@ -518,13 +543,13 @@ core::errors::Result<void> ConfigurationService::save()
                 .withModule("configuration"));
     }
 
-    if (settings_->status() != QSettings::NoError)
+    if (backend_->settings->status() != QSettings::NoError)
     {
         return configurationError(
             core::errors::ErrorCode::FileWriteFailed,
             "Cannot write the application settings file",
             settingsFile_.string() + ": " +
-                statusToString(settings_->status()));
+                statusToString(backend_->settings->status()));
     }
 
     dirty_ = false;
@@ -556,19 +581,19 @@ const std::filesystem::path &ConfigurationService::settingsFile() const noexcept
     return settingsFile_;
 }
 
-const QByteArray &ConfigurationService::mainWindowGeometry() const noexcept
+const std::string &ConfigurationService::mainWindowGeometry() const noexcept
 {
     return mainWindowGeometry_;
 }
 
-void ConfigurationService::setMainWindowGeometry(const QByteArray &geometry)
+void ConfigurationService::setMainWindowGeometry(std::string geometry)
 {
     if (mainWindowGeometry_ == geometry)
     {
         return;
     }
 
-    mainWindowGeometry_ = geometry;
+    mainWindowGeometry_ = std::move(geometry);
     dirty_ = true;
 }
 
@@ -586,6 +611,11 @@ ConfigurationService::recentProjects() const noexcept
 int ConfigurationService::recentProjectsLimit() const noexcept
 {
     return recentProjectsLimit_;
+}
+
+std::size_t ConfigurationService::recentProjectsCount() const noexcept
+{
+    return recentProjects_.size();
 }
 
 void ConfigurationService::setRecentProjectsLimit(int limit)
@@ -694,13 +724,12 @@ ConfigurationService::applySettings(const ApplicationSettingsValues &values,
         // apply that already reported failure.
         try
         {
-            settings_ = std::make_unique<QSettings>(toQString(settingsFile_),
-                                                    QSettings::IniFormat);
-            (void)settings_->allKeys();
+            backend_ = std::make_unique<SettingsBackend>(toQString(settingsFile_));
+            (void)backend_->settings->allKeys();
         }
         catch (...)
         {
-            settings_.reset();
+            backend_.reset();
         }
 
         return saved;
@@ -809,7 +838,7 @@ core::errors::Result<void> ConfigurationService::migrate(int fromVersion)
 
 void ConfigurationService::resetToDefaults()
 {
-    settings_.reset();
+    backend_.reset();
     schemaVersion_ = kCurrentSchemaVersion;
     mainWindowGeometry_.clear();
     recentProjects_.clear();

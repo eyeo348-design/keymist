@@ -1,60 +1,55 @@
 #pragma once
 
 #include "application/ApplicationPaths.h"
+#include "keymist/application/ApplicationSettings.h"
 #include "keymist/core/errors/Result.h"
 
-#include <QByteArray>
-
+#include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <vector>
-
-class QSettings;
 
 namespace keymist::configuration
 {
 
-// Current on-disk schema version. Increment this when the meaning or encoding
-// of an existing setting changes, and add a matching step in
-// ConfigurationService::migrate().
-inline constexpr int kCurrentSchemaVersion = 1;
+// Compatibility aliases for the settings value model. The canonical definitions
+// live in the Qt-free application layer (keymist/application/ApplicationSettings.h).
+using application::ApplicationSettingsValues;
 
-inline constexpr int kDefaultRecentProjectsLimit = 10;
-inline constexpr int kMinRecentProjectsLimit = 1;
-inline constexpr int kMaxRecentProjectsLimit = 50;
-
-inline constexpr bool kDefaultRestoreWindowGeometry = true;
-
-// A complete snapshot of the settings a user can edit in the application
-// settings dialog. Internal schema state and the opaque window-geometry payload
-// are deliberately excluded.
-struct ApplicationSettingsValues
-{
-    bool restoreWindowGeometry = kDefaultRestoreWindowGeometry;
-    int recentProjectsLimit = kDefaultRecentProjectsLimit;
-
-    [[nodiscard]] bool
-    operator==(const ApplicationSettingsValues &) const noexcept = default;
-};
+inline constexpr int kCurrentSchemaVersion =
+    application::kCurrentSchemaVersion;
+inline constexpr int kDefaultRecentProjectsLimit =
+    application::kDefaultRecentProjectsLimit;
+inline constexpr int kMinRecentProjectsLimit =
+    application::kMinRecentProjectsLimit;
+inline constexpr int kMaxRecentProjectsLimit =
+    application::kMaxRecentProjectsLimit;
+inline constexpr bool kDefaultRestoreWindowGeometry =
+    application::kDefaultRestoreWindowGeometry;
 
 // Owns the persistent application settings for one process.
 //
-// The service is a small, typed layer over a single QSettings object backed by
-// an INI file. It is created and used on the GUI thread; it is not thread-safe
-// and must not be shared between threads.
+// This is the infrastructure adapter for the Qt-free
+// application::ApplicationSettingsGateway contract. It is a small typed layer
+// over a single QSettings object backed by an INI file; the public header
+// exposes no Qt types and the QSettings backend is private to the
+// implementation. It is created and used on the GUI thread; it is not
+// thread-safe and must not be shared between threads.
 //
 // load() reads the file and falls back to documented defaults for missing or
 // invalid values. save() writes pending changes. The application calls save()
 // during shutdown; there is no background writer and no continuous disk access
 // while the user interacts with the window.
 class ConfigurationService final
+    : public application::ApplicationSettingsGateway
 {
 public:
     // `settingsFile` is the complete path of the INI file. Tests pass a path
     // under a temporary directory; the application passes
     // configurationFilePath(ApplicationPaths).
     explicit ConfigurationService(std::filesystem::path settingsFile);
-    ~ConfigurationService();
+    ~ConfigurationService() override;
 
     ConfigurationService(const ConfigurationService &) = delete;
     ConfigurationService &operator=(const ConfigurationService &) = delete;
@@ -71,27 +66,30 @@ public:
     [[nodiscard]] core::errors::Result<void> save();
 
     [[nodiscard]] bool isLoaded() const noexcept;
-    [[nodiscard]] bool isReadOnly() const noexcept;
+    [[nodiscard]] bool isReadOnly() const noexcept override;
     [[nodiscard]] bool hasPendingChanges() const noexcept;
     [[nodiscard]] int schemaVersion() const noexcept;
     [[nodiscard]] const std::filesystem::path &settingsFile() const noexcept;
 
-    // Opaque QMainWindow::saveGeometry() data. The UI integration layer owns
-    // the decision to restore it; the configuration service only stores it.
-    [[nodiscard]] const QByteArray &mainWindowGeometry() const noexcept;
-    void setMainWindowGeometry(const QByteArray &geometry);
+    // Opaque platform window-geometry bytes (produced by
+    // QMainWindow::saveGeometry()). The UI/Presentation adapter converts the
+    // Qt QByteArray representation at the boundary; the configuration service
+    // only stores Qt-free bytes.
+    [[nodiscard]] const std::string &mainWindowGeometry() const noexcept;
+    void setMainWindowGeometry(std::string geometry);
 
     // When false, the application neither restores nor saves the main-window
     // geometry. The stored geometry is kept so re-enabling the preference can
     // restore the last saved layout.
-    [[nodiscard]] bool restoreWindowGeometry() const noexcept;
+    [[nodiscard]] bool restoreWindowGeometry() const noexcept override;
 
     // Recent project paths, most recent first. The list is a data facility
     // only: it does not load projects, check that files still exist, or delete
     // anything.
     [[nodiscard]] const std::vector<std::filesystem::path> &
     recentProjects() const noexcept;
-    [[nodiscard]] int recentProjectsLimit() const noexcept;
+    [[nodiscard]] int recentProjectsLimit() const noexcept override;
+    [[nodiscard]] std::size_t recentProjectsCount() const noexcept override;
 
     // Clamps the limit to the supported range. Truncates the list when the new
     // limit is smaller.
@@ -103,7 +101,7 @@ public:
     // list is cleared only when the write succeeds.
     [[nodiscard]] core::errors::Result<void>
     applySettings(const ApplicationSettingsValues &values,
-                  bool clearRecentProjects);
+                  bool clearRecentProjects) override;
 
     // Normalizes the path, removes any duplicate entry, and moves the path to
     // the front. Returns true when the stored list changed.
@@ -116,6 +114,10 @@ public:
     [[nodiscard]] bool clearRecentProjects();
 
 private:
+    // Private implementation type. It keeps QSettings and all Qt includes out
+    // of this public header and out of the gateway interface.
+    struct SettingsBackend;
+
     [[nodiscard]] core::errors::Result<void> migrate(int fromVersion);
     void resetToDefaults();
     void truncateRecentProjects();
@@ -123,9 +125,9 @@ private:
     normalizePath(const std::filesystem::path &path);
 
     std::filesystem::path settingsFile_;
-    std::unique_ptr<QSettings> settings_;
+    std::unique_ptr<SettingsBackend> backend_;
     int schemaVersion_ = kCurrentSchemaVersion;
-    QByteArray mainWindowGeometry_;
+    std::string mainWindowGeometry_;
     std::vector<std::filesystem::path> recentProjects_;
     int recentProjectsLimit_ = kDefaultRecentProjectsLimit;
     bool restoreWindowGeometry_ = kDefaultRestoreWindowGeometry;

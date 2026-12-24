@@ -1,15 +1,15 @@
-#include "configuration/SettingsDraft.h"
+#include "keymist/application/SettingsDraft.h"
 
 #include "keymist/core/errors/Error.h"
 
-namespace keymist::configuration
+namespace keymist::application
 {
 
-SettingsDraft::SettingsDraft(const ConfigurationService &service) noexcept
-    : baseline_{service.restoreWindowGeometry(),
-                service.recentProjectsLimit()},
-      values_(baseline_), recentProjectsCount_(service.recentProjects().size()),
-      readOnly_(service.isReadOnly())
+SettingsDraft::SettingsDraft(const ApplicationSettingsGateway &settings) noexcept
+    : baseline_{settings.restoreWindowGeometry(),
+                settings.recentProjectsLimit()},
+      values_(baseline_), recentProjectsCount_(settings.recentProjectsCount()),
+      readOnly_(settings.isReadOnly())
 {
 }
 
@@ -99,7 +99,7 @@ void SettingsDraft::revert() noexcept
 }
 
 core::errors::Result<void>
-SettingsDraft::apply(ConfigurationService &service)
+SettingsDraft::apply(ApplicationSettingsGateway &settings)
 {
     if (!isValid())
     {
@@ -115,7 +115,7 @@ SettingsDraft::apply(ConfigurationService &service)
         return core::errors::Result<void>::success();
     }
 
-    if (readOnly_ || service.isReadOnly())
+    if (readOnly_ || settings.isReadOnly())
     {
         return core::errors::Result<void>::failure(
             core::errors::makeError(
@@ -126,7 +126,7 @@ SettingsDraft::apply(ConfigurationService &service)
     }
 
     const bool clear = clearRecentProjects_;
-    const auto applied = service.applySettings(values_, clear);
+    const auto applied = settings.applySettings(values_, clear);
 
     if (!applied)
     {
@@ -151,4 +151,4 @@ SettingsDraft::apply(ConfigurationService &service)
     return core::errors::Result<void>::success();
 }
 
-} // namespace keymist::configuration
+} // namespace keymist::application

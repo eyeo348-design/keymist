@@ -19,10 +19,17 @@ tests:
 
 | Target | Contents | Links | Qt |
 | --- | --- | --- | --- |
-| `keymist_core_tests` | Logging and error-handling suites | `keymist_core`, `GTest::gtest_main` | No |
-| `keymist_app_tests` | Application lifecycle suites | `keymist_lifecycle`, `GTest::gtest_main` | No |
-| `keymist_configuration_tests` | Application settings and draft-model suites | `keymist_configuration`, `keymist_lifecycle`, `GTest::gtest_main` | Core only |
+| `keymist_core_tests` | Logging, error-handling, core-type, UUID, timebase, and frame-rate/video suites | `keymist_core`, `GTest::gtest_main` | No |
+| `keymist_commands_tests` | Command IDs, registry, execution, and shortcut suites | `keymist_commands`, `keymist_core`, `GTest::gtest_main` | No |
+| `keymist_media_tests` | Media model, probing, and fake-ffprobe suites | `keymist_media`, `keymist_core`, `GTest::gtest_main` | No |
+| `keymist_project_tests` | Project and timeline domain-model suites | `keymist_project`, `keymist_media`, `keymist_core`, `GTest::gtest_main` | No |
+| `keymist_project_io_tests` | Project-file round-trip, schema, path, and filesystem suites | `keymist_project_io`, `keymist_project`, `keymist_media`, `keymist_core`, `GTest::gtest_main` | No |
+| `keymist_application_tests` | Project session, media import, timeline service, command bridge, service ownership, and Qt-free settings draft/gateway suites | `keymist_application`, `keymist_commands`, `keymist_project_io`, `keymist_project`, `keymist_media`, `keymist_core`, `GTest::gtest_main` | No |
+| `keymist_app_tests` | Application lifecycle and application command-definition suites | `keymist_lifecycle`, `GTest::gtest_main` | No |
+| `keymist_configuration_tests` | Concrete INI configuration adapter and settings-draft integration suites | `keymist_configuration`, `keymist_lifecycle`, `GTest::gtest_main` | Core only |
+| `keymist_ui_tests` | Registry-backed `CommandAction` adapter suites (built only when `keymist_ui` exists) | `keymist_ui`, `keymist_commands`, `keymist_core`, `GTest::gtest`, `Qt6::Widgets` | Widgets, `offscreen` |
 | `keymist_cpp20_check` | C++20 toolchain probe | `keymist_compile_options` | No |
+| `keymist_architecture_boundaries` | CMake-script check of the generated production target dependency manifest | none (not a compiled executable) | No |
 
 `keymist_cpp20_check` is a standalone environment check rather than a unit test.
 It verifies that the selected compiler and standard library provide the C++20
@@ -38,6 +45,26 @@ GoogleTest.
 `gtest_discover_tests()` runs each test executable after it is built and
 registers every `TEST` and `TEST_F` as an individual CTest test. This gives
 per-test pass/fail reporting and lets `ctest -R` select one behavior.
+
+The architecture boundary test is a separate non-GoogleTest CTest entry.
+`cmake/ArchitectureChecks.cmake` is included at the end of the root
+`CMakeLists.txt`; when tests are enabled, it writes
+`keymist-architecture-manifest.txt` from the actual CMake link and interface
+properties of the production targets and adds
+`keymist_architecture_boundaries`, which runs `cmake/CheckArchitecture.cmake`
+to reject Qt on non-presentation targets, public Qt dependencies on
+`keymist_configuration`, and disallowed target edges. It reads the target graph
+rather than source text, so it catches dependency leaks introduced through
+CMake and also runs when `KEYMIST_BUILD_APP=OFF` for every Qt-free target that
+exists. Run it alone with:
+
+```powershell
+ctest --test-dir build/windows-msvc-debug -C Debug -R keymist_architecture_boundaries -V
+```
+
+When a production target changes its link scope, keep the manifest target list
+and allowed dependency tables in those two CMake scripts in sync with
+[Project structure](../architecture/PROJECT_STRUCTURE.md#5-dependency-direction).
 
 ## 2. GoogleTest version
 
@@ -173,19 +200,17 @@ tests/
 ├── cpp20/
 │   ├── CMakeLists.txt
 │   └── cpp20_check.cpp         Standalone toolchain probe
-├── core/
-│   ├── CMakeLists.txt
-│   ├── logging/
-│   │   └── logging_test.cpp
-│   └── errors/
-│       └── error_test.cpp
+├── core/                       Qt-free core suites
+├── commands/                   Qt-free command suites
+├── media/                      Qt-free media and probing suites
+├── project/                    Qt-free project/timeline model suites
+├── project_io/                 Qt-free project-file suites
+├── application/                Qt-free application service and settings-workflow suites
 └── app/
     ├── CMakeLists.txt
-    ├── configuration/
-    │   ├── configuration_test.cpp
-    │   └── settings_draft_test.cpp
-    └── lifecycle/
-        └── lifecycle_test.cpp
+    ├── configuration/          Headless Qt Core configuration adapter suites
+    ├── lifecycle/              Qt-free lifecycle suites
+    ├── commands/               Application command definitions (Qt-free) and Qt action-adapter suites
 ```
 
 Rules:
@@ -270,14 +295,15 @@ cmake --preset linux-gcc-debug -DKEYMIST_BUILD_TESTS=OFF
 cmake --build --preset linux-gcc-debug
 ```
 
-Test executables are written to:
-
-- `build/windows-msvc-debug/bin/Debug/keymist_core_tests.exe`
-- `build/windows-msvc-debug/bin/Debug/keymist_app_tests.exe`
-- `build/windows-msvc-debug/bin/Debug/keymist_configuration_tests.exe`
-- `build/linux-gcc-debug/bin/keymist_core_tests`
-- `build/linux-gcc-debug/bin/keymist_app_tests`
-- `build/linux-gcc-debug/bin/keymist_configuration_tests`
+Test executable names include `keymist_core_tests`,
+`keymist_commands_tests`, `keymist_media_tests`, `keymist_project_tests`,
+`keymist_project_io_tests`, `keymist_application_tests`,
+`keymist_app_tests`, and conditionally `keymist_configuration_tests` and
+`keymist_ui_tests`. On Windows they are written to
+`build/windows-msvc-debug/bin/Debug/` and on Linux to
+`build/linux-gcc-debug/bin/`, with `.exe` on Windows. The Qt-free suites build
+with `KEYMIST_BUILD_APP=OFF`; the configuration and UI test targets exist only
+when Qt 6 is configured/available.
 
 ## 8. How to run all tests
 

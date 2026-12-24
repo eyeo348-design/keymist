@@ -1,12 +1,14 @@
-# Application settings: the Qt Core configuration service and the non-visual
-# draft model used by the settings dialog. This target is created before the UI
-# module so the dialog can depend on it without the executable owning widgets.
+# Application settings: the Qt Core configuration infrastructure adapter and
+# the Qt-free settings workflow.
+#
+# The gateway contract and the editable SettingsDraft model live in
+# keymist_application. This target implements the contract with QSettings and
+# keeps Qt Core private: its public headers expose no Qt types or include dirs.
 
 add_library(keymist_configuration STATIC
     ConfigurationService.h
     ConfigurationService.cpp
     SettingsDraft.h
-    SettingsDraft.cpp
 )
 
 # Public includes keep the "configuration/..." and "application/..." prefixes
@@ -15,10 +17,13 @@ target_include_directories(keymist_configuration PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
 )
 
-target_link_libraries(keymist_configuration PUBLIC
-    keymist_core
-    keymist_compile_options
-    Qt6::Core
+target_link_libraries(keymist_configuration
+    PUBLIC
+        keymist_application
+        keymist_core
+        keymist_compile_options
+    PRIVATE
+        Qt6::Core
 )
 
 set_target_properties(keymist_configuration PROPERTIES

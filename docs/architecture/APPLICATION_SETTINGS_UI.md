@@ -8,10 +8,12 @@ The implementation is in:
 
 - `src/ui/include/keymist/ui/SettingsDialog.h`
 - `src/ui/src/SettingsDialog.cpp`
-- `src/app/configuration/SettingsDraft.h`
-- `src/app/configuration/SettingsDraft.cpp`
+- `src/application/include/keymist/application/ApplicationSettings.h`
+- `src/application/include/keymist/application/SettingsDraft.h`
+- `src/application/src/SettingsDraft.cpp`
 - `src/app/configuration/ConfigurationService.h`
 - `src/app/configuration/ConfigurationService.cpp`
+- `src/app/configuration/SettingsDraft.h` (compatibility alias only)
 
 ## 1. Purpose and scope
 
@@ -66,40 +68,52 @@ Adding a visible control for any of these would be decorative and is prohibited.
 
 | Component | Responsibility |
 | --- | --- |
-| `SettingsDialog` | Builds the widgets, renders pages, and translates user actions into draft operations. It never includes or constructs `QSettings`. |
-| `SettingsDraft` | Non-visual editable copy of the user-facing settings. Tracks the baseline, dirty state, validation, defaults, and the clear-recent request. |
-| `ConfigurationService` | The only persisted settings source. Validates, applies, and writes a complete settings snapshot transactionally. |
-| `Application` | Owns the configuration service and the main window, opens the dialog, and supplies identity/build metadata. |
+| `SettingsDialog` | Builds the widgets, renders pages, and translates user actions into draft operations. It depends only on `ApplicationSettingsGateway` and `SettingsDraft`, and never includes or constructs `QSettings` or `ConfigurationService`. |
+| `SettingsDraft` | Qt-free editable copy of the user-facing settings in `keymist_application`. Tracks the baseline, dirty state, validation, defaults, and the clear-recent request, and applies through `ApplicationSettingsGateway`. |
+| `ApplicationSettingsGateway` | Qt-free application-layer contract in `keymist_application` implemented by the infrastructure adapter. Exposes current values, read-only state, recent-project count, and transactional `applySettings()`. |
+| `ConfigurationService` | The only persisted settings source, in `keymist_configuration`. Validates, applies, and writes a complete settings snapshot transactionally over `QSettings`; implements `ApplicationSettingsGateway`. |
+| `Application` | Owns the configuration service and the main window, opens the dialog with the gateway interface, converts Qt geometry bytes at the boundary, and supplies identity/build metadata. |
 | `MainWindow` | Owns registry-backed `CommandAction` entries for **File > Settings** and **File > Exit**. It does not know about persistence or implement command behavior. |
 | `CommandRegistry` / `ApplicationCommands` | Register `application.settings.open` and `application.exit` and route their execution to the real `ApplicationCommandHost` callbacks. The settings command reports unavailable when configuration is absent. |
-| `keymist_ui` | Qt Widgets static library containing `MainWindow`, `CommandAction`, and `SettingsDialog`; links `keymist_commands`, `keymist_configuration`, `keymist_core`, and `Qt6::Widgets`. |
-| `keymist_configuration` | Qt Core static library containing `ConfigurationService` and `SettingsDraft`; links `Qt6::Core`. |
+| `keymist_ui` | Qt Widgets static library containing `MainWindow`, `CommandAction`, and `SettingsDialog`; links `keymist_commands`, `keymist_compile_options`, `Qt6::Widgets` publicly and `keymist_application`, `keymist_core` privately. It does not link `keymist_configuration`. |
+| `keymist_application` | Qt-independent static library containing `ApplicationSettingsValues`, the gateway contract, and `SettingsDraft` alongside the application services. |
+| `keymist_configuration` | Qt Core infrastructure adapter containing `ConfigurationService` and the compatibility `SettingsDraft.h` alias; links `keymist_application` and `keymist_core` publicly and `Qt6::Core` privately. Its public headers expose no Qt types. |
 
 Dependency direction:
 
 ```text
 keymist (executable)
-  -> keymist_ui (Widgets)
+  -> keymist_ui (Qt Widgets presentation)
        -> keymist_commands (Qt-independent)
             -> keymist_core (Qt-independent)
-       -> keymist_configuration (Core)
-            -> keymist_core (Qt-independent)
+       -> keymist_application (Qt-independent; gateway + SettingsDraft)
+            -> keymist_core, keymist_media, keymist_project, keymist_project_io
+  -> keymist_configuration (Qt Core infrastructure adapter)
+       -> keymist_application (implements ApplicationSettingsGateway)
+       -> keymist_core (Qt-independent)
+  -> Qt6::Widgets (executable makes the composition)
 ```
 
-`keymist_core` remains Qt-independent. `SettingsDraft` is in the configuration
-library, not in the UI library, so its behavior can be tested without a window.
-Commands and their registry are Qt-independent as well; the UI only adapts them
-through `CommandAction`.
+`keymist_core`, `keymist_application`, `keymist_commands`, `keymist_lifecycle`,
+`keymist_media`, `keymist_project`, and `keymist_project_io` remain
+Qt-independent. `SettingsDraft` lives in `keymist_application`, not in the UI
+library and not in the configuration adapter, so its workflow can be tested
+without Qt or a window. The target graph is checked automatically by
+`keymist_architecture_boundaries`.
 
 Rules:
 
 - Widgets edit a draft; they do not write settings.
-- Only `SettingsDraft::apply()` calls `ConfigurationService::applySettings()`.
-- Raw key strings stay inside `ConfigurationService.cpp`.
+- Only `SettingsDraft::apply()` validates the draft and calls
+  `ApplicationSettingsGateway::applySettings()`; the concrete adapter remains
+  behind the contract.
+- Raw key strings and `QSettings` stay inside `ConfigurationService.cpp`.
 - The dialog receives plain metadata strings, so the UI module does not depend on
   the lifecycle module.
-- The dialog is created for one invocation and destroyed when it closes. There is
-  no global settings dialog or singleton.
+- The dialog is created for one invocation and destroyed when it closes. It owns
+  its `SettingsDraft` and borrows the gateway; `Application` keeps the
+  configuration service alive longer than the dialog. There is no global
+  settings dialog or singleton.
 
 ## 4. Dialog structure and navigation
 
@@ -214,7 +228,7 @@ failed apply, the draft remains dirty and the service keeps its previous values.
 
 | Action | Behavior |
 | --- | --- |
-| **Apply** | Validates the draft, persists it through `ConfigurationService::applySettings()`, updates the baseline, and keeps the dialog open. Disabled when clean, invalid, or read-only. |
+| **Apply** | Validates the draft, persists it through `SettingsDraft::apply(gateway)` (delegating to the adapter's transactional `applySettings()`), updates the baseline, and keeps the dialog open. Disabled when clean, invalid, or read-only. |
 | **OK** | Performs the same apply; closes only when the apply succeeds. If the draft is clean, it closes without writing. |
 | **Cancel** | Discards the draft. If the draft is dirty, asks for confirmation first. |
 | **Escape** | Same as Cancel. |
@@ -224,8 +238,8 @@ failed apply, the draft remains dirty and the service keeps its previous values.
 The dialog does not write on every keystroke. Closing the application does not
 apply an open dialog; the dialog must be accepted first.
 
-`ConfigurationService::applySettings()` is transactional from the caller's point
-of view:
+The gateway's `applySettings()` is transactional from the caller's point of
+view:
 
 1. validate the snapshot;
 2. capture the previous in-memory values;
@@ -280,12 +294,21 @@ the documentation must state why.
 
 Non-visual tests cover the behavior that can be tested without a window:
 
-- `tests/app/configuration/configuration_test.cpp` covers defaults, loading,
-  five-key persistence, apply, rollback, read-only rejection, validation, and
-  recent-project truncation;
-- `tests/app/configuration/settings_draft_test.cpp` covers baseline capture,
-  dirty tracking, revert, defaults, validation, successful apply, clear-list
-  behavior, read-only apply failure, and write-failure rollback.
+- `tests/application/application_settings_test.cpp` (in the Qt-free
+  `keymist_application_tests` target) covers `SettingsDraft` against a fake
+  `ApplicationSettingsGateway`: baseline capture, dirty tracking, revert,
+  defaults, validation, successful apply, clear-list behavior, read-only
+  rejection, and a failed apply leaving the draft dirty and stored values
+  unchanged;
+- `tests/app/configuration/configuration_test.cpp` covers the concrete INI
+  adapter's defaults, loading, five-key persistence, apply, rollback, read-only
+  rejection, validation, recent-project truncation, and geometry byte storage;
+- `tests/app/configuration/settings_draft_test.cpp` covers `SettingsDraft`
+  paired with `ConfigurationService`;
+- the CTest entry `keymist_architecture_boundaries` checks that Qt stays out of
+  non-presentation targets, that `Qt6::Core` is private to
+  `keymist_configuration`, and that `keymist_ui` does not link
+  `keymist_configuration`.
 
 Run them with:
 
@@ -312,23 +335,36 @@ Linux toolchain or Qt installation was available in this environment. Widget
 behavior was not exercised on Linux, and there is no automated widget-testing
 infrastructure.
 
+**After the gateway decoupling refactoring, Qt Widgets compilation and runtime
+verification were also unavailable in the refactoring environment** because no
+usable Qt 6 kit was installed; the cached build directories were configured
+with `KEYMIST_BUILD_APP=OFF`. The Qt-dependent `SettingsDialog.cpp`,
+`Application.cpp`, and configuration-adapter changes were reviewed manually but
+must be compiled and manually exercised on a machine with Qt 6 before claiming
+GUI verification for that revision.
+
 ## 14. Adding or changing a setting
 
 Before adding a control:
 
 1. Confirm that the behavior exists and is read by real code.
 2. Decide whether the value is an application preference or project data.
-3. Add a documented default and validation rule to `ConfigurationService`.
-4. Add the key, load, save, and typed accessors to `ConfigurationService`.
-5. Extend `ApplicationSettingsValues` and `SettingsDraft` if the value is
-   user-editable.
+3. Add a documented default and validation rule: constants and user-editable
+   snapshot fields live in `ApplicationSettingsValues` /
+   `keymist/application/ApplicationSettings.h`; storage-specific read-only
+   metadata can stay in `ConfigurationService`.
+4. Add the key, load, save, and typed accessors to `ConfigurationService`, and
+   make sure read-only/whole-snapshot semantics match the gateway contract.
+5. Extend `SettingsDraft` if the value is user-editable and needs dirty,
+   validation, default, revert, or apply behavior.
 6. Add the control to the correct page and connect it to the draft.
 7. Update action state, validation, and any restart/effect label.
-8. Add non-visual tests for defaults, validation, apply, cancel, and persistence
-   failure.
+8. Add Qt-free tests with a fake gateway where practical, plus adapter tests
+   for defaults, validation, apply, cancel, and persistence failure.
 9. Update this document and
    [Application configuration](APPLICATION_CONFIGURATION.md).
-10. Verify Debug and Release builds and the manual GUI flow.
+10. Verify Debug and Release builds, the architecture boundary test, and the
+    manual GUI flow.
 
 Do not add an Appearance, Performance, or Autosave page until the corresponding
 system exists. A settings page is not a substitute for implementing a feature.

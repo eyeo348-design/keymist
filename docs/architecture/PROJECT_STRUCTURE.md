@@ -38,6 +38,8 @@ Keymist/
 ├── .gitignore
 │
 ├── cmake/
+│   ├── ArchitectureChecks.cmake
+│   ├── CheckArchitecture.cmake
 │   ├── CompilerOptions.cmake
 │   ├── PlatformConfig.cmake
 │   └── Dependencies.cmake
@@ -64,8 +66,7 @@ Keymist/
 │   │   │   ├── CMakeLists.txt
 │   │   │   ├── ConfigurationService.h
 │   │   │   ├── ConfigurationService.cpp
-│   │   │   ├── SettingsDraft.h
-│   │   │   └── SettingsDraft.cpp
+│   │   │   └── SettingsDraft.h
 │   │   └── logging/
 │   │       ├── QtLogAdapter.h
 │   │       └── QtLogAdapter.cpp
@@ -229,14 +230,17 @@ Keymist/
 │   │   │   └── keymist/
 │   │   │       └── application/
 │   │   │           ├── ApplicationServices.h
+│   │   │           ├── ApplicationSettings.h
 │   │   │           ├── MediaImportService.h
 │   │   │           ├── ProjectSession.h
+│   │   │           ├── SettingsDraft.h
 │   │   │           └── TimelineService.h
 │   │   └── src/
 │   │       ├── ApplicationError.h
 │   │       ├── ApplicationServices.cpp
 │   │       ├── MediaImportService.cpp
 │   │       ├── ProjectSession.cpp
+│   │       ├── SettingsDraft.cpp
 │   │       └── TimelineService.cpp
 │   ├── media/
 │   │   ├── CMakeLists.txt
@@ -364,6 +368,7 @@ Keymist/
 │       ├── CMakeLists.txt
 │       ├── ApplicationTestSupport.h
 │       ├── application_services_test.cpp
+│       ├── application_settings_test.cpp
 │       ├── command_integration_test.cpp
 │       ├── media_import_service_test.cpp
 │       ├── project_session_test.cpp
@@ -434,15 +439,15 @@ convention.
 
 | Directory | Responsibility |
 | --- | --- |
-| `cmake/` | Reusable CMake modules for compiler options, platform configuration, and dependency discovery. |
-| `src/app/` | Application entry point, Qt application object, startup sequence, and shutdown. |
-| `src/ui/` | Qt 6 Widgets interface: main window, panels, dialogs, widgets, forms, and UI-specific controllers. |
+| `cmake/` | Reusable CMake modules for compiler options, platform configuration, dependency discovery, and target-graph architecture boundary checks. |
+| `src/app/` | Application entry point, Qt application object, startup sequence, composition root, and the Qt Core settings infrastructure adapter. |
+| `src/ui/` | Qt 6 Widgets presentation layer: main window, panels, dialogs, widgets, forms, UI-specific controllers, and future Qt item-model adapters. It translates user input into commands or Qt-free service contracts and never persists data or owns domain state. |
 | `src/core/` | Shared foundations: common types, time and duration abstractions, errors, the logging system, and utilities. |
 | `src/commands/` | Qt-independent command system: strongly typed command IDs, metadata, contexts, dynamic availability, structured errors, registry, structured shortcuts, overrides, and canonical shortcut text. Adapted to Qt actions only in `src/ui`. |
 | `src/media/` | Media metadata, file identification, importing, source abstractions, and future FFmpeg integration. |
 | `src/project/` | In-memory project domain model: metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, and validation. Serialization, loading, saving, import, and relinking are outside this target. |
 | `src/project_io/` | Project-file format and filesystem access: strict JSON reader/writer, schema, version checks, media path resolution, transactional load, and atomic save. Depends on `project`, `media`, and `core`; never probes or opens media. |
-| `src/application/` | Qt-independent application services: active `ProjectSession`, project lifecycle and unsaved-change protection, transactional project replacement, two-phase media import and probing coordination, and sequence-level timeline operations. Owns explicit service composition and no domain model, JSON, media decoding, or Qt code. |
+| `src/application/` | Qt-independent application layer: active `ProjectSession`, project lifecycle and unsaved-change protection, transactional project replacement, two-phase media import and probing coordination, sequence-level timeline operations, explicit `ApplicationServices` composition, and the Qt-free application settings contract and editable draft. Owns no domain model, JSON, media decoding, or Qt code. |
 | `src/timeline/` | Reserved for future timeline editing operations, undo/redo, and time mapping layered on the project-owned timeline data. |
 | `src/audio/` | Audio sources, playback, routing, and processing interfaces. |
 | `src/effects/` | Effect definitions, parameters, processing interfaces, and future effect implementations. |
@@ -468,19 +473,25 @@ logic.
   built whenever the application or the tests are enabled, including with
   `KEYMIST_BUILD_APP=OFF`, so lifecycle and application-command tests run
   without Qt. It links `keymist_commands` and `keymist_core`.
-- `keymist_configuration` is a Qt Core static library containing the application
-  configuration service, its `QSettings` INI backend, and the non-visual
-  `SettingsDraft` model. It is built only when the application is enabled, and it
-  is tested headlessly with Qt Core.
+- `keymist_configuration` is the Qt Core infrastructure adapter for the
+  Qt-free `application::ApplicationSettingsGateway` contract. Its
+  `ConfigurationService` owns the INI persistence, validation, migration, and
+  recent-project storage; the public headers expose no Qt types, and
+  `Qt6::Core` is a private link dependency. The compatibility
+  `configuration/SettingsDraft.h` header aliases the application-layer
+  `SettingsDraft`. It is built only when the application is enabled, and it is
+  tested headlessly with Qt Core.
 - `keymist` is the Qt executable. It adds `Application`, `ApplicationPaths`,
   the Qt log adapter, and the main entry point. It links `keymist_application`,
-  `keymist_lifecycle`, `keymist_configuration`, `keymist_ui`, and
-  `keymist_core`.
+  `keymist_lifecycle`, `keymist_configuration`, `keymist_ui`,
+  `keymist_core`, and `Qt6::Widgets`. `Application` is the only place that
+  converts main-window geometry between Qt's `QByteArray` and the Qt-free
+  opaque `std::string` bytes stored by the settings contract.
 
 The `MainWindow` and `SettingsDialog` are widgets, so they live in `src/ui`, not
-in `src/app/window`. The application module owns lifecycle, configuration, the
-command registry, the real command host callbacks, and the decision to open the
-dialog; the UI module owns widgets and the registry-backed QAction adapter. The
+in `src/app/window`. The application module owns lifecycle, the configuration
+adapter, the command registry, the real command host callbacks, and the
+decision to open the dialog; the UI module owns widgets and Qt adapters. The
 states, startup order, shutdown, and exit codes are documented in
 [Application lifecycle](APPLICATION_LIFECYCLE.md); the project session, media
 import, timeline coordination, service ownership, and background-work rules are
@@ -493,18 +504,51 @@ are documented in [Command system](COMMAND_SYSTEM.md).
 
 ### `src/ui/`
 
-The Qt Widgets layer. It currently contains `MainWindow`, `CommandAction`, and
-`SettingsDialog` in the `keymist_ui` static library. Future panels, dialogs,
-widgets, forms, and UI-specific controllers belong here.
+The Qt Widgets presentation layer. It currently contains `MainWindow`,
+`CommandAction`, and `SettingsDialog` in the `keymist_ui` static library.
+Future panels, dialogs, widgets, forms, and UI-specific controllers belong
+here. `Qt6::Widgets` is a public usage requirement of this target; no
+non-presentation target may link it.
 
-`SettingsDialog` edits a `SettingsDraft` and never includes `QSettings`.
+Responsibilities are limited to presentation:
+
+- present state owned by application services, the project session, or the
+  command system;
+- receive user input and translate it into command execution or a service /
+  gateway call;
+- display results, errors, validation feedback, and progress;
+- keep widget-local editing state in a Qt-free workflow model where practical.
+
+`SettingsDialog` edits an `application::SettingsDraft` and depends only on
+`application::ApplicationSettingsGateway`; it never includes `QSettings` or
+`ConfigurationService`, and `keymist_ui` does not link `keymist_configuration`.
 `CommandAction` derives metadata, shortcuts, availability, and check state from
 the Qt-independent `CommandRegistry` and only dispatches triggers through it;
 `MainWindow` composes File-menu actions from the registry. The UI layer does not
 implement command behavior or a second shortcut system. Keep UI code separate
 from application lifecycle, persistence, and domain logic. A widget may display
-or edit model data, but it must not become the owner of media, project, timeline,
-audio, or effect algorithms.
+or edit model data, but it must not become the owner of media, project,
+timeline, audio, or effect algorithms.
+
+Qt Model/View adapters (`QAbstractListModel`, `QAbstractTableModel`,
+`QAbstractItemModel`, and proxies) are the preferred presentation mechanism
+when a real collection view is introduced, such as a media library, bins,
+sequence list, or recent-projects view. An adapter:
+
+- is a presentation object in `keymist_ui`, owned by its view or parent widget;
+- borrows or reads the authoritative domain/application collection instead of
+  keeping a second copy of project, media, or timeline state;
+- uses stable domain identities (`MediaSourceId`, `SequenceId`, and similar
+  IDs) as persistent keys rather than row numbers or widget indices;
+- emits granular insert/remove/change notifications (`beginInsertRows`,
+  `endRemoveRows`, `dataChanged`, and so on) rather than resetting the model on
+  every change;
+- exposes display/edit roles, and forwards edits as commands or service calls
+  rather than mutating domain objects from `setData()`.
+
+Do not introduce an item model merely to wrap a single scalar preference; the
+existing direct widgets over `SettingsDraft` are appropriate there. No Qt item
+models exist yet; add one only with the first real collection view.
 
 ### `src/commands/`
 
@@ -536,8 +580,9 @@ and capability assessment. See
 [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md),
 [Timebase system](TIMEBASE_SYSTEM.md), and
 [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md).
-Application preferences are not a core responsibility; they live in
-`src/app/configuration/` because they use Qt.
+Application preferences are not a core responsibility; the Qt-free settings
+contract and editable draft live in `src/application/`, and the `QSettings`
+persistence adapter lives in `src/app/configuration/`.
 
 Core must remain independent of Qt and the UI. Prefer the C++ standard library.
 If a Qt type is unavoidable, isolate it behind a small interface or adapter
@@ -575,13 +620,21 @@ policy, resource limits, safe save, and transactional load.
 
 ### `src/application/`
 
-The Qt-independent application services layer. It owns the active project
-session, its path, dirty bit, validation report, and clock; the two-phase media
-import workflow over `keymist_project`, `keymist_media`, and `keymist_project_io`;
-the add/remove sequence timeline coordination; and the explicit
-`ApplicationServices` composition object. It never contains Qt, widgets, JSON,
-probing processes, media decoding, or domain algorithms, and the domain and
-`project_io` modules never depend on it.
+The Qt-independent application layer. It owns the active project session, its
+path, dirty bit, validation report, and clock; the two-phase media import
+workflow over `keymist_project`, `keymist_media`, and `keymist_project_io`; the
+add/remove sequence timeline coordination; the explicit `ApplicationServices`
+composition object; and the settings workflows that do not need Qt. It never
+contains Qt, widgets, JSON, probing processes, media decoding, or domain
+algorithms, and the domain and `project_io` modules never depend on it.
+
+`ApplicationSettings.h` defines the schema/limit constants,
+`ApplicationSettingsValues`, and the pure virtual
+`ApplicationSettingsGateway` contract used by application-layer settings
+workflows and implemented by infrastructure adapters. `SettingsDraft` owns the
+editable copy, baseline, dirty state, validation, defaults, revert, and
+transactional apply against that contract, so it is testable with a fake
+gateway and no Qt. Storage details remain in `ConfigurationService`.
 
 `ProjectSession` owns project lifecycle operations and validates every mutation
 before publishing it. `MediaImportService` borrows the session and probe
@@ -653,15 +706,18 @@ execution, and shortcut suites, `tests/project/` contains the Qt-independent
 project model and validation suites, `tests/project_io/` contains the
 project-file round-trip, version, corruption, filesystem, and path suites,
 `tests/application/` contains the Qt-independent project-session, media-import,
-timeline-service, command-to-service bridge, and application-services wiring
-and lifetime suites, and
+timeline-service, command-to-service bridge, application-services wiring and
+lifetime, and application settings draft/gateway suites, and
 `tests/app/` contains the Qt-independent application lifecycle and application
-command tests, the headless configuration tests, and conditionally the Qt
-action adapter tests (built only when `keymist_ui` is available and run with the
-offscreen platform).
+command tests, the headless configuration adapter tests, and conditionally the
+Qt action adapter tests (built only when `keymist_ui` is available and run with
+the offscreen platform).
 `tests/support/` holds the small shared helpers (`TemporaryDirectory` and
 file-reading utilities). GoogleTest is a test-only dependency configured in
-`cmake/TestDependencies.cmake`. Future module tests belong in
+`cmake/TestDependencies.cmake`. Target-graph architecture boundary checks are
+registered as the CTest `keymist_architecture_boundaries` entry by
+`cmake/ArchitectureChecks.cmake`; they are not GoogleTest cases and do not
+build a production target. Future module tests belong in
 `tests/<module>/`, for example `tests/timeline/`.
 
 Keep test-specific fixtures and assets inside the test directory that uses them.
@@ -715,10 +771,10 @@ standard CMake, compiler, or Git command already solves the problem.
 The intended dependency direction is:
 
 ```text
-app           -> application, ui, configuration, project_io, project, media, timeline, audio, effects, commands, core
+app           -> application, configuration, lifecycle, ui, project_io, project, media, timeline, audio, effects, commands, core
+ui            -> commands, application, core, Qt6::Widgets (and later model modules through public headers)
 application   -> project_io, project, media, core
-ui            -> commands, configuration, core (and later model modules through public headers)
-configuration -> core
+configuration -> application, core, Qt6::Core (private)
 commands      -> core
 project_io    -> project, media, core
 project       -> media, core
@@ -734,13 +790,22 @@ stable rules are:
 
 - `core` depends on no other Keymist module and does not depend on Qt or the UI.
 - `app` is the composition root and may depend on every module. No module may
-  depend on `app`.
+  depend on `app`. It is the only place that combines Qt Widgets with the
+  persistence adapter and application services.
 - `commands` is Qt-independent and depends only on `core`. It owns command IDs,
   metadata, contexts, availability checks, execution validation, and structured
   shortcuts. The UI adapts commands; it does not reimplement them.
-- `ui` may depend on `commands`, `configuration`, `core`, and, later, on model
-  modules through their public headers. Model modules, `commands`, and
-  `configuration` must never depend on `ui`.
+- `ui` is the presentation layer. It may depend on `commands`, `application`
+  (for Qt-free contracts and workflow models such as `ApplicationSettingsGateway`
+  and `SettingsDraft`), `core`, and, later, on model modules through their public
+  headers. `Qt6::Widgets` belongs only in `ui` and the executable composition
+  root. `ui` must not depend on `configuration` or include `QSettings`; model
+  modules, `commands`, and `application` must never depend on `ui`.
+- `configuration` is an infrastructure adapter: `ConfigurationService`
+  implements the Qt-free `application::ApplicationSettingsGateway` contract over
+  `QSettings`. It may depend on `application` and `core`, and links `Qt6::Core`
+  privately so its public headers and compile interface expose no Qt types. Raw
+  key strings and all `QSettings` usage stay in `ConfigurationService.cpp`.
 - `media`, `project`, `project_io`, `timeline`, `audio`, and `effects` depend on
   `core` where necessary. `project` also depends on `media` because a project
   media asset references a media source by identity. `project_io` depends on
@@ -749,12 +814,14 @@ stable rules are:
   `media` never depends on `project`. Cross-model dependencies are added only
   when they are justified, documented, and acyclic.
 - `application` is Qt-independent and coordinates the existing domain and
-  infrastructure modules for active project sessions, media import, and
-  sequence-level timeline operations. It depends on `project_io`, `project`,
-  `media`, and `core`, but none of those modules depends on `application`. It
-  does not depend on `commands`, `ui`, or Qt. `app` owns one
-  `ApplicationServices` aggregate; future command handlers invoke services
-  through explicit references wired at the composition level.
+  infrastructure modules for active project sessions, media import,
+  sequence-level timeline operations, and the editable settings workflow. It
+  depends on `project_io`, `project`, `media`, and `core`, but none of those
+  modules depends on `application`. It also holds the settings contract and
+  `SettingsDraft`; it does not depend on `commands`, `configuration`, `ui`, or
+  Qt. `app` owns one `ApplicationServices` aggregate and one configuration
+  adapter; future command handlers invoke services through explicit references
+  wired at the composition level.
 - Timeline placement, sequences, tracks, clips, markers, link groups, gaps, and
   duration are owned by `project`. A future `timeline` operation layer depends on
   `project` and must not duplicate those values.
@@ -769,9 +836,85 @@ stable rules are:
   side.
 - Do not add a dependency-injection framework. Pass explicit dependencies
   through constructors or small interfaces.
+- The target graph is checked automatically. `cmake/ArchitectureChecks.cmake`
+  writes each production target's direct link and interface dependencies into a
+  build-tree manifest, and the CTest entry `keymist_architecture_boundaries`
+  runs `cmake/CheckArchitecture.cmake` to reject Qt links on non-presentation
+  targets, exposed (non-private) Qt usage on `keymist_configuration`, and
+  disallowed layer edges. The check reads CMake target properties rather than
+  scanning source text. When `KEYMIST_BUILD_APP=OFF`, it still validates every
+  Qt-free target that is built.
 
 A practical dependency check is: can the module be tested without linking the
 UI? If not, the boundary is probably wrong.
+
+### Ownership and lifetimes
+
+- `Application` is the single GUI-thread composition root. It owns one
+  `ConfigurationService`, one `CommandRegistry`, one `ApplicationServices`
+  aggregate, and the top-level `ui::MainWindow` through `std::unique_ptr`;
+  `QApplication` defines the process lifetime. Qt child widgets, layouts,
+  actions, and dialogs are owned through Qt parent-child relationships.
+- `ApplicationServices` owns `ProjectSession`, `ProbeService`,
+  `MediaImportService`, and `TimelineService` by value in that dependency
+  order. Destruction runs in reverse, so borrowing services die before
+  `ProjectSession`, and probe workers are cancelled and joined before the
+  session they must never observe is released.
+- `ProjectSession` is the sole owner of the mutable active `ProjectDocument`.
+  Domain values are ordinary copyable values used for transactional
+  candidates. Services borrow the session and its project only for documented
+  owning-thread calls or value-copy preparation; no reference escapes to a
+  worker callback or UI callback.
+- `SettingsDialog` is created on the stack for one modal invocation. It owns
+  its `SettingsDraft` and borrows `ApplicationSettingsGateway` for the dialog's
+  lifetime; `Application` keeps the gateway alive longer than the dialog.
+  `SettingsDraft` borrows the gateway only while a method runs.
+- `CommandAction` and future Qt model/view adapters borrow the registry,
+  gateway, or domain/application collection they present; the borrowed object
+  must outlive the adapter. Qt parent-child ownership or the owning
+  `std::unique_ptr` tears adapters down first. Do not keep references to
+  destroyed widgets, services, or sessions in callbacks, and do not introduce
+  global singletons or cyclic ownership.
+- Shutdown is reverse startup order: main window, command registry,
+  application services and worker join, configuration save/release, then
+  logging. See [Application lifecycle](APPLICATION_LIFECYCLE.md).
+
+### Qt Model/View adapters
+
+Use Qt Model/View only in the presentation layer when a real collection is
+displayed, such as a media library backed by the active project/catalog, bins,
+sequences, or a recent-projects list. An adapter is a presentation object in
+`keymist_ui`, not a domain model:
+
+- borrow or read authoritative state through application services or read-only
+  domain collections instead of duplicating or owning project/media state;
+- use stable domain identities (`MediaSourceId`, `SequenceId`, and similar
+  IDs) for persistent indexes rather than row numbers or widget indices;
+- expose roles for display and edit intent, and forward edits through commands
+  or service calls instead of mutating domain objects from `setData()`;
+- emit granular insert/remove/change notifications and reset the model only
+  when the authoritative collection is replaced wholesale;
+- deliver background-originated changes on the owning GUI thread only.
+
+Do not add an item model merely to wrap a single scalar preference; direct
+widgets over `SettingsDraft` remain appropriate. No Qt item model exists yet;
+add one with the first real collection view.
+
+### Background work and Qt delivery
+
+Long-running work stays in Qt-free infrastructure/application APIs such as
+`ProbeService` and `MediaImportService::prepareImportAsync()`. Progress,
+cancellation, and completion are expressed with Qt-free values and handles;
+`ProbeService` remains the only bounded worker pool with timeouts, cancellation,
+and worker joining. Do not add a second pool or async framework in UI code.
+
+Worker-thread callbacks must not touch widgets, event loops, `ProjectSession`,
+or project state. A presentation adapter that observes asynchronous work
+marshals value-only results back to the owning GUI thread through Qt's queued
+invocation tied to a context object, checks that the target widget/adapter
+still exists, and then updates its model or calls a service on that thread.
+Cancellation is requested through the returned task/handle, and service
+destruction joins workers before dependent state is released.
 
 ## 6. CMake organization
 
@@ -800,21 +943,22 @@ The current targets are:
 | `keymist_media` | Static library | Qt-independent media source and technical metadata model: identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, catalog, and validation. No probing, decoding, playback, or serialization. |
 | `keymist_project` | Static library | Qt-independent in-memory project model: document ownership, sequences, tracks, clips, timeline placement, markers, link groups, media assets referencing `MediaSourceId`, bins, and validation. |
 | `keymist_project_io` | Static library | Qt-independent project-file format: strict JSON reader/writer, schema, version checks, media path resolution, transactional load, and atomic save. |
-| `keymist_application` | Static library | Qt-independent application services: project session lifecycle and transactional replacement, two-phase media import, sequence-level timeline workflows, and explicit service composition. |
+| `keymist_application` | Static library | Qt-independent application layer: project session lifecycle and transactional replacement, two-phase media import, sequence-level timeline workflows, explicit service composition, and the Qt-free settings contract (`ApplicationSettingsGateway`, `ApplicationSettingsValues`) and editable `SettingsDraft`. |
 | `keymist_lifecycle` | Static library | Qt-independent application state machine, startup order, cleanup stack, and real application command definitions/host interface. |
-| `keymist_configuration` | Static library | Qt Core application settings service, INI persistence backend, and non-visual settings draft model. |
-| `keymist_ui` | Static library | Qt Widgets interface: main window, registry-backed `CommandAction` adapter, and application settings dialog. |
-| `keymist` | Executable | Application entry point and composition root. |
+| `keymist_configuration` | Static library | Qt Core infrastructure adapter implementing `ApplicationSettingsGateway` over `QSettings`/`keymist.ini`; `Qt6::Core` is private and the public headers expose no Qt types. Contains only the compatibility `SettingsDraft.h` alias; the real draft lives in `keymist_application`. |
+| `keymist_ui` | Static library | Qt Widgets presentation layer: main window, registry-backed `CommandAction` adapter, application settings dialog, and future Qt item-model adapters. Links `keymist_application` privately for Qt-free contracts; never links `keymist_configuration`. |
+| `keymist` | Executable | Application entry point and composition root; the only target combining Qt Widgets with the persistence adapter and application services. |
 | `keymist_cpp20_check` | Executable | C++20 toolchain verification. |
 | `keymist_core_tests` | Executable | GoogleTest suites for logging, error handling, core types, time, video, and UUID, discovered as individual CTest entries. |
 | `keymist_commands_tests` | Executable | GoogleTest suites for command IDs, registry behavior, execution/errors/contexts/availability/reentrancy/shutdown, and shortcuts, discovered as individual CTest entries. |
 | `keymist_media_tests` | Executable | GoogleTest suites for the media source and metadata model, discovered as individual CTest entries. |
 | `keymist_project_tests` | Executable | GoogleTest suites for the project model and validation, discovered as individual CTest entries. |
 | `keymist_project_io_tests` | Executable | GoogleTest suites for project-file round trips, versioning, corruption, limits, filesystem safety, and media paths, discovered as individual CTest entries. |
-| `keymist_application_tests` | Executable | GoogleTest suites for project-session lifecycle, media-import coordination, timeline-service operations, command-to-service integration, and ApplicationServices wiring and lifetimes, discovered as individual CTest entries. |
+| `keymist_application_tests` | Executable | GoogleTest suites for project-session lifecycle, media-import coordination, timeline-service operations, command-to-service integration, ApplicationServices wiring and lifetimes, and the Qt-free settings draft/gateway workflow, discovered as individual CTest entries. |
 | `keymist_app_tests` | Executable | GoogleTest suites for the application lifecycle and real application command registration/invocation, discovered as individual CTest entries. |
-| `keymist_configuration_tests` | Executable | Headless GoogleTest suite for application settings, discovered as individual CTest entries. |
+| `keymist_configuration_tests` | Executable | Headless Qt Core GoogleTest suite for the INI settings adapter and draft integration (built only when Qt is configured), discovered as individual CTest entries. |
 | `keymist_ui_tests` | Executable | Conditional Qt action adapter tests (built only when `keymist_ui` exists), discovered as individual CTest entries and run with the offscreen Qt platform. |
+| `keymist_architecture_boundaries` | CTest script check | Generated from CMake target properties and run as a CTest test; enforces Qt/layer link boundaries without scanning source text. |
 | `keymist_test_support` | Interface | Header-only `TemporaryDirectory` and file helpers shared by test targets. |
 
 ## 7. Where new files should go
@@ -822,8 +966,8 @@ The current targets are:
 | New work | Location |
 | --- | --- |
 | Application startup or shutdown | `src/app/` |
-| Active project session, project lifecycle, media-import coordination, sequence-level timeline service, or application service composition | `src/application/include/keymist/application/`, `src/application/src/` |
-| Application preference or settings persistence | `src/app/configuration/` |
+| Application preference contract, editable settings draft (`ApplicationSettingsGateway`, `ApplicationSettingsValues`, `SettingsDraft`), active project session, project lifecycle, media-import coordination, sequence-level timeline service, or application service composition | `src/application/include/keymist/application/`, `src/application/src/` |
+| Application preference persistence (`QSettings`/INI adapter implementing `ApplicationSettingsGateway`) | `src/app/configuration/` (keep `Qt6::Core` private; do not expose Qt types or the concrete adapter to `src/ui`) |
 | Command ID, metadata, registry, context, availability, shortcut model, or application command registration | `src/commands/include/keymist/commands/`, `src/commands/src/`, or `src/app/application/ApplicationCommands.*` for real application commands |
 | Settings dialog or settings-specific widget | `src/ui/include/keymist/ui/`, `src/ui/src/` |
 | Qt action adapter for a registered command | `src/ui/include/keymist/ui/CommandAction.h`, `src/ui/src/CommandAction.cpp` (existing adapter; do not create a second shortcut path) |
@@ -883,6 +1027,11 @@ After a structural change:
 2. Search for stale include paths and CMake references.
 3. Verify Qt resource paths still match `resources.qrc`.
 4. Configure and build Debug and Release.
-5. Run the available tests.
-6. Start the application and confirm the window still appears.
+5. Run the available tests, including
+   `ctest --test-dir <build-dir> -C <config> -R keymist_architecture_boundaries -V`
+   for target-graph changes. With `KEYMIST_BUILD_APP=OFF`, verify the Qt-free
+   targets and the architecture check; compile and manually verify Qt targets
+   on a machine with Qt 6.
+6. Start the application and confirm the window still appears (when a Qt
+   toolchain is available).
 7. Check `git status` for generated files before committing.

@@ -100,7 +100,9 @@ The module dependency direction is:
 
 ```text
 app            -> application, ui, configuration, lifecycle, commands, core
+ui             -> commands, application, core, Qt6::Widgets
 application    -> project_io, project, media, core
+configuration  -> application, core, Qt6::Core (private)
 project_io     -> project, media, core
 project        -> media, core
 media          -> core
@@ -110,10 +112,15 @@ core           -> C++ standard library only
 
 `keymist_application` links `keymist_project_io`, `keymist_project`,
 `keymist_media`, `keymist_core`, and the shared compile options. It does not
-depend on `keymist_commands`, `keymist_ui`, Qt, or `keymist_app`. Command
-integration lives at the application composition level, where a handler can
-capture an `ApplicationServices` reference; `keymist_commands` itself remains
-unaware of services.
+depend on `keymist_commands`, `keymist_ui`, `keymist_configuration`, Qt, or
+`keymist_app`. It contains the Qt-free settings contract
+(`ApplicationSettingsGateway`, `ApplicationSettingsValues`) and `SettingsDraft`
+alongside the project/media services; `keymist_configuration` is the
+infrastructure adapter that implements the gateway over `QSettings`, and
+`keymist_ui` talks only to the Qt-free contract. Command integration lives at
+the application composition level, where a handler can capture an
+`ApplicationServices` reference; `keymist_commands` itself remains unaware of
+services.
 
 `ApplicationServices::Dependencies` is the explicit construction input:
 
@@ -381,7 +388,9 @@ generic fallback detail is used.
   task afterward.
 - No global event bus or observer system is introduced. Services report
   outcomes through return values; future UI adapters refresh from those results
-  and on the owning thread.
+  and on the owning thread. Presentation adapters that observe queued async
+  work must marshal value-only results to the GUI thread with a context-bound
+  invocation and verify the target widget/model still exists before updating.
 
 ## 8. Command integration pattern
 
@@ -459,6 +468,9 @@ a blocking backend covers cancellation and pending-work destruction.
 
 Coverage by suite:
 
+- `ApplicationSettingsTest`: Qt-free `SettingsDraft` workflow against a fake
+  `ApplicationSettingsGateway` (baseline, dirty tracking, revert, defaults,
+  validation, apply, clear-list, read-only rejection, failure rollback).
 - `ProjectSessionTest`: starts closed; rejects operations without a project;
   creates valid projects and tracks dirty state; rejects invalid names/root bin
   atomically; guards modified projects on create/open/close; saves and reloads

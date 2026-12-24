@@ -51,12 +51,16 @@ Dependency direction:
 
 ```text
 keymist (application executable)
-  -> keymist_ui (Qt Widgets adapter)
+  -> keymist_ui (Qt Widgets presentation adapter)
        -> keymist_commands (Qt-free)
             -> keymist_core (errors, logging foundations)
+       -> keymist_application (Qt-free contracts, including ApplicationSettingsGateway)
   -> keymist_lifecycle (Qt-free application commands and host interface)
        -> keymist_commands
        -> keymist_core
+  -> keymist_configuration (Qt Core infrastructure adapter; not linked by keymist_ui)
+       -> keymist_application
+       -> Qt6::Core (private)
 ```
 
 Rules:
@@ -374,18 +378,22 @@ is initialized and before the main window is created:
 1. runtime environment
 2. logging
 3. configuration
-4. **commands**: create the registry and call
+4. application services
+5. **commands**: create the registry and call
    `registerApplicationCommands(*commandRegistry_, *this)`
-5. main window: create `MainWindow` with the registry and application context,
+6. main window: create `MainWindow` with the registry and application context,
    add `openSettingsCommandId()` and `exitCommandId()` to the File menu, then
    restore geometry
-6. shutdown handlers, ready/running, show window, event loop
+7. shutdown handlers, ready/running, show window, event loop
 
 The registered handlers call the real existing operations through
 `ApplicationCommandHost`:
 
 - `isSettingsAvailable()` / `openSettings()` use the existing
-  `ConfigurationService` and `SettingsDialog`. The settings command reports
+  `ConfigurationService` and `SettingsDialog`. The dialog receives the service
+  only through the Qt-free `ApplicationSettingsGateway` contract from
+  `keymist_application`; it never sees `QSettings` or includes
+  `configuration/ConfigurationService.h`. The settings command reports
   unavailable when configuration is absent and its host method returns
   `ResourceUnavailable` if the window or configuration is missing.
 - `exitApplication()` calls `MainWindow::close()` and returns
@@ -394,9 +402,10 @@ The registered handlers call the real existing operations through
   shutdown path.
 
 Shutdown runs cleanup in reverse order: the main window is released first, then
-the command registry is shut down and released, then configuration is saved and
-released, then logging shuts down. The registry must not outlive the window's
-actions, and the application host must outlive command execution.
+the command registry is shut down and released, then application services stop
+their probe workers and are released, then configuration is saved and released,
+then logging shuts down. The registry must not outlive the window's actions, and
+the application host must outlive command execution.
 
 ## 13. Undo/Redo boundary
 
@@ -447,8 +456,9 @@ Do not route ordinary programmatic work through commands:
   call the owning service directly.
 - Internal batch operations, background work, and operations without a user
   trigger or UI presence should not be wrapped in a command just to have one.
-- Preferences and settings updates stay in `ConfigurationService`; there is no
-  command for every settings field.
+- Preferences and settings workflows stay in `SettingsDraft` /
+  `ApplicationSettingsGateway` / `ConfigurationService`; there is no command for
+  every settings field.
 - Do not create a command as a service locator or as a way to avoid passing
   explicit dependencies.
 

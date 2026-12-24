@@ -9,13 +9,16 @@
 
 add_library(keymist_application STATIC
     include/keymist/application/ApplicationServices.h
+    include/keymist/application/ApplicationSettings.h
     include/keymist/application/MediaImportService.h
     include/keymist/application/ProjectSession.h
+    include/keymist/application/SettingsDraft.h
     include/keymist/application/TimelineService.h
     src/ApplicationError.h
     src/ApplicationServices.cpp
     src/MediaImportService.cpp
     src/ProjectSession.cpp
+    src/SettingsDraft.cpp
     src/TimelineService.cpp
 )
 

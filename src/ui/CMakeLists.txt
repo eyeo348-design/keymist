@@ -3,7 +3,12 @@
 # This target contains the main window and the application settings dialog.
 # Panels, widgets, forms, and UI-specific controllers are added here as the
 # editor is implemented. Keep domain logic out of this module; the dialog edits
-# the configuration draft model instead of touching QSettings directly.
+# the Qt-free SettingsDraft model from keymist_application and talks only to
+# the ApplicationSettingsGateway contract, never to QSettings or the concrete
+# configuration infrastructure.
+#
+# Qt Widgets is a public usage requirement because the public UI headers derive
+# from Qt widget types. Every non-presentation target stays free of Qt.
 
 set(CMAKE_AUTOMOC ON)
 # AUTOUIC is ready for future .ui files under src/ui/forms/.
@@ -23,12 +28,14 @@ target_include_directories(keymist_ui PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
-target_link_libraries(keymist_ui PUBLIC
-    keymist_commands
-    keymist_configuration
-    keymist_core
-    keymist_compile_options
-    Qt6::Widgets
+target_link_libraries(keymist_ui
+    PUBLIC
+        keymist_commands
+        keymist_compile_options
+        Qt6::Widgets
+    PRIVATE
+        keymist_application
+        keymist_core
 )
 
 # Static UI objects may be linked into a future shared library as well as the

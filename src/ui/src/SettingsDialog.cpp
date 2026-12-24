@@ -1,7 +1,7 @@
 #include "keymist/ui/SettingsDialog.h"
 
-#include "configuration/ConfigurationService.h"
-#include "configuration/SettingsDraft.h"
+#include "keymist/application/ApplicationSettings.h"
+#include "keymist/application/SettingsDraft.h"
 #include "keymist/core/errors/Error.h"
 
 #include <QCheckBox>
@@ -213,10 +213,10 @@ QPushButton#danger {
 namespace keymist::ui
 {
 
-SettingsDialog::SettingsDialog(configuration::ConfigurationService &service,
+SettingsDialog::SettingsDialog(application::ApplicationSettingsGateway &settings,
                                SettingsDialogInfo info, QWidget *parent)
-    : QDialog(parent), service_(service), info_(std::move(info)),
-      draft_(std::make_unique<configuration::SettingsDraft>(service))
+    : QDialog(parent), settings_(settings), info_(std::move(info)),
+      draft_(std::make_unique<application::SettingsDraft>(settings))
 {
     buildUi();
 }
@@ -240,7 +240,7 @@ void SettingsDialog::buildUi()
         this);
     readOnlyLabel_->setObjectName(QStringLiteral("readOnlyBanner"));
     readOnlyLabel_->setWordWrap(true);
-    readOnlyLabel_->setVisible(service_.isReadOnly());
+    readOnlyLabel_->setVisible(settings_.isReadOnly());
     root->addWidget(readOnlyLabel_);
 
     auto *body = new QWidget(this);
@@ -404,10 +404,10 @@ QWidget *SettingsDialog::createProjectsPage()
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
     recentLimitSpin_ = new QSpinBox(group);
-    recentLimitSpin_->setRange(configuration::kMinRecentProjectsLimit,
-                               configuration::kMaxRecentProjectsLimit);
+    recentLimitSpin_->setRange(application::kMinRecentProjectsLimit,
+                               application::kMaxRecentProjectsLimit);
     recentLimitSpin_->setSuffix(tr(" projects"));
-    recentLimitSpin_->setValue(configuration::kDefaultRecentProjectsLimit);
+    recentLimitSpin_->setValue(application::kDefaultRecentProjectsLimit);
     form->addRow(tr("Remember up to"), recentLimitSpin_);
     form->addRow(makeHint(
         tr("Lowering the limit removes the oldest entries when you apply."),
@@ -461,7 +461,7 @@ QWidget *SettingsDialog::createStoragePage()
     form->addRow(tr("Location"), makeValue(path, group));
     form->addRow(
         tr("Status"),
-        makeValue(service_.isReadOnly() ? tr("Read-only") : tr("Writable"),
+        makeValue(settings_.isReadOnly() ? tr("Read-only") : tr("Writable"),
                   group));
 
     auto *openFolderButton =
@@ -648,7 +648,7 @@ bool SettingsDialog::applyChanges()
         return true;
     }
 
-    const auto applied = draft_->apply(service_);
+    const auto applied = draft_->apply(settings_);
 
     if (!applied)
     {

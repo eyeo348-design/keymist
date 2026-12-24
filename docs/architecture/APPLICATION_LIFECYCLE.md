@@ -24,7 +24,8 @@ and the Qt executable:
 | `ApplicationExitCode` | `application/ApplicationExitCode.h` | Small process exit-code policy. |
 | `ApplicationMetadata` | `application/ApplicationMetadata.h`, `.cpp` | Name, version, build type, and optional commit, compiled from CMake values. |
 | `ApplicationPaths` | `application/ApplicationPaths.h`, `.cpp` | Per-user data, configuration, cache, and log locations through Qt. |
-| `Application` | `application/Application.h`, `.cpp` | `QApplication` subclass that runs the startup sequence, owns the application services, command registry, and window, enters the event loop, and coordinates shutdown. |
+| `ConfigurationService` | `configuration/ConfigurationService.h`, `.cpp` | Qt Core infrastructure adapter implementing the Qt-free `application::ApplicationSettingsGateway` over `keymist.ini`; its public header exposes no Qt types. |
+| `Application` | `application/Application.h`, `.cpp` | `QApplication` subclass that runs the startup sequence, owns the configuration adapter, application services, command registry, and window, converts Qt geometry bytes at the boundary, enters the event loop, and coordinates shutdown. |
 | `main` | `main.cpp` | Thin process boundary and last-resort exception handler. |
 
 `keymist_lifecycle` is a small static library containing the Qt-independent
@@ -42,7 +43,7 @@ main()
 Application (QApplication)
   |-- ApplicationLifecycle   state, ordered steps, cleanup stack
   |-- ApplicationPaths       resolved once at startup
-  |-- ConfigurationService   owned by unique_ptr when a config directory exists
+  |-- ConfigurationService   owned by unique_ptr; Qt Core gateway adapter over keymist.ini
   |-- ApplicationServices    owned by unique_ptr; project session, probe pool, media import, timeline
   |-- CommandRegistry        owned by unique_ptr; registered commands and shortcuts
   |-- ui::MainWindow         owned by unique_ptr; adapts commands to Qt actions
@@ -167,10 +168,11 @@ The implemented order is:
    - Before the logger is initialized, `report()` falls back to `stderr`.
    - Startup logs that the integration is ready.
 7. **Configuration** (required):
-   - `Application` creates and owns the `ConfigurationService` and loads the
-     INI-backed application settings. Initialization failures stop startup with
-     a structured error. The service and its settings are documented in
-     [Application configuration](APPLICATION_CONFIGURATION.md).
+   - `Application` creates and owns the `ConfigurationService` infrastructure
+     adapter, which implements the Qt-free `application::ApplicationSettingsGateway`,
+     and loads the INI-backed application settings. Initialization failures stop
+     startup with a structured error. The service and its settings are documented
+     in [Application configuration](APPLICATION_CONFIGURATION.md).
 8. **Application services** (required):
    - `Application` parses the compiled application version and creates the
      single `ApplicationServices` aggregate with a real `FfprobeBackend`.
@@ -327,7 +329,9 @@ Ownership rules:
 - Prefer automatic storage for simple values.
 - Use `std::unique_ptr` for dynamic single ownership. The configuration
   service, application services aggregate, command registry, and main window
-  are the current examples.
+  are the current examples. A `SettingsDialog` owns its `SettingsDraft` for one
+  modal invocation and borrows the gateway; the configuration service outlives
+  the dialog because it is owned by `Application`.
 - Follow Qt parent-child ownership inside widgets. `MainWindow` parents its
   central widget, layout, label, and added `CommandAction` objects to the
   window. The registry must outlive the actions that read it; the main window

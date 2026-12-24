@@ -13,12 +13,15 @@
 #include "keymist/ui/SettingsDialog.h"
 #include "logging/QtLogAdapter.h"
 
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QString>
 #include <QtGlobal>
 
+#include <cstddef>
 #include <exception>
 #include <filesystem>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -66,6 +69,30 @@ QString pathToQString(const std::filesystem::path &path)
 #else
     return QString::fromStdString(path.string());
 #endif
+}
+
+// The settings contract stores window geometry as opaque bytes so that the
+// application workflow and infrastructure remain Qt-free. Qt's QByteArray
+// conversion stays here at the composition/presentation boundary.
+QByteArray toQByteArray(std::string_view bytes)
+{
+    if (bytes.empty())
+    {
+        return {};
+    }
+
+    return QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()));
+}
+
+std::string toStdString(const QByteArray &bytes)
+{
+    if (bytes.isEmpty())
+    {
+        return {};
+    }
+
+    return std::string(bytes.constData(),
+                       static_cast<std::size_t>(bytes.size()));
 }
 
 } // namespace
@@ -469,7 +496,8 @@ void Application::restoreMainWindowGeometry()
         return;
     }
 
-    const QByteArray geometry = configuration_->mainWindowGeometry();
+    const QByteArray geometry =
+        toQByteArray(configuration_->mainWindowGeometry());
 
     if (geometry.isEmpty())
     {
@@ -522,6 +550,9 @@ core::errors::Result<void> Application::openSettingsDialog()
     info.qtVersion = QString::fromLatin1(qVersion());
     info.settingsFile = pathToQString(configuration_->settingsFile());
 
+    // ConfigurationService implements the Qt-free ApplicationSettingsGateway
+    // contract. The dialog receives only the contract reference and never the
+    // QSettings-backed storage type.
     ui::SettingsDialog dialog(*configuration_, std::move(info),
                               mainWindow_.get());
     dialog.exec();
@@ -568,7 +599,8 @@ void Application::shutdownMainWindow()
         !configuration_->isReadOnly() &&
         configuration_->restoreWindowGeometry())
     {
-        configuration_->setMainWindowGeometry(mainWindow_->saveGeometry());
+        configuration_->setMainWindowGeometry(
+            toStdString(mainWindow_->saveGeometry()));
     }
 
     mainWindow_.reset();

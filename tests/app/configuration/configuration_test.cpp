@@ -104,7 +104,7 @@ TEST_F(ConfigurationServiceTests, UsesDefaultsWhenFileDoesNotExist)
     EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
     EXPECT_EQ(service.restoreWindowGeometry(), kDefaultRestoreWindowGeometry);
     EXPECT_TRUE(service.recentProjects().empty());
-    EXPECT_TRUE(service.mainWindowGeometry().isEmpty());
+    EXPECT_TRUE(service.mainWindowGeometry().empty());
 
     // The first launch has to persist the schema version.
     EXPECT_TRUE(service.hasPendingChanges());
@@ -113,7 +113,7 @@ TEST_F(ConfigurationServiceTests, UsesDefaultsWhenFileDoesNotExist)
 
 TEST_F(ConfigurationServiceTests, PersistsSettingsAcrossReconstruction)
 {
-    const QByteArray geometry = QByteArrayLiteral("window-geometry");
+    const std::string geometry = "window-geometry";
     const std::filesystem::path first = directory_.path() / "first.kmp";
     const std::filesystem::path second = directory_.path() / "second.kmp";
 
@@ -138,8 +138,7 @@ TEST_F(ConfigurationServiceTests, PersistsSettingsAcrossReconstruction)
     EXPECT_EQ(restored.schemaVersion(), kCurrentSchemaVersion);
     EXPECT_EQ(restored.recentProjectsLimit(), 5);
     EXPECT_FALSE(restored.restoreWindowGeometry());
-    EXPECT_EQ(restored.mainWindowGeometry().toStdString(),
-              geometry.toStdString());
+    EXPECT_EQ(restored.mainWindowGeometry(), geometry);
     ASSERT_EQ(restored.recentProjects().size(), std::size_t{2});
     EXPECT_EQ(restored.recentProjects()[0].string(), second.string());
     EXPECT_EQ(restored.recentProjects()[1].string(), first.string());
@@ -156,7 +155,7 @@ TEST_F(ConfigurationServiceTests, UsesDefaultsForMissingIndividualKeys)
     EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
     EXPECT_EQ(service.restoreWindowGeometry(), kDefaultRestoreWindowGeometry);
     EXPECT_TRUE(service.recentProjects().empty());
-    EXPECT_TRUE(service.mainWindowGeometry().isEmpty());
+    EXPECT_TRUE(service.mainWindowGeometry().empty());
     EXPECT_FALSE(service.hasPendingChanges());
 }
 
@@ -181,8 +180,7 @@ TEST_F(ConfigurationServiceTests, ReadsValidSettingsFromIniFile)
     EXPECT_FALSE(service.restoreWindowGeometry());
     ASSERT_EQ(service.recentProjects().size(), std::size_t{1});
     EXPECT_EQ(service.recentProjects().front().string(), project.string());
-    EXPECT_EQ(service.mainWindowGeometry().toStdString(),
-              std::string("geometry"));
+    EXPECT_EQ(service.mainWindowGeometry(), std::string("geometry"));
     EXPECT_FALSE(service.hasPendingChanges());
 }
 
@@ -204,7 +202,7 @@ TEST_F(ConfigurationServiceTests, FallsBackToDefaultsForInvalidValues)
     EXPECT_EQ(service.recentProjectsLimit(), kDefaultRecentProjectsLimit);
     EXPECT_EQ(service.restoreWindowGeometry(), kDefaultRestoreWindowGeometry);
     EXPECT_TRUE(service.recentProjects().empty());
-    EXPECT_TRUE(service.mainWindowGeometry().isEmpty());
+    EXPECT_TRUE(service.mainWindowGeometry().empty());
     EXPECT_TRUE(service.hasPendingChanges());
 }
 
@@ -509,7 +507,7 @@ TEST_F(ConfigurationServiceTests, StoresOnlyApplicationSettingsKeys)
 {
     ConfigurationService service(settingsPath());
     ASSERT_TRUE(service.load());
-    service.setMainWindowGeometry(QByteArrayLiteral("geometry"));
+    service.setMainWindowGeometry("geometry");
     service.setRecentProjectsLimit(5);
     ASSERT_TRUE(service.addRecentProject(directory_.path() / "project.kmp"));
     ASSERT_TRUE(service.save());
@@ -569,7 +567,7 @@ TEST_F(ConfigurationServiceTests, LifecycleCleanupPersistsWindowGeometry)
     ASSERT_TRUE(lifecycle.initialize(
         "main window", []() { return Result<void>::success(); },
         [&service]() {
-            service.setMainWindowGeometry(QByteArrayLiteral("shutdown-geometry"));
+            service.setMainWindowGeometry("shutdown-geometry");
         }));
 
     ASSERT_TRUE(lifecycle.markReady());
@@ -579,7 +577,7 @@ TEST_F(ConfigurationServiceTests, LifecycleCleanupPersistsWindowGeometry)
 
     ConfigurationService restored(settingsPath());
     ASSERT_TRUE(restored.load());
-    EXPECT_EQ(restored.mainWindowGeometry().toStdString(),
+    EXPECT_EQ(restored.mainWindowGeometry(),
               std::string("shutdown-geometry"));
 }
 

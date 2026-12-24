@@ -231,20 +231,15 @@ cmake --preset linux-clang-debug
 cmake --build --preset linux-clang-debug
 ```
 
-Artifacts:
-
-- `build/windows-msvc-debug/bin/Debug/keymist.exe`
-- `build/windows-msvc-debug/bin/Debug/keymist_cpp20_check.exe`
-- `build/windows-msvc-debug/bin/Debug/keymist_core_tests.exe`
-- `build/windows-msvc-debug/bin/Debug/keymist_app_tests.exe`
-- `build/linux-gcc-debug/bin/keymist`
-- `build/linux-gcc-debug/bin/keymist_cpp20_check`
-- `build/linux-gcc-debug/bin/keymist_core_tests`
-- `build/linux-gcc-debug/bin/keymist_app_tests`
-- `build/linux-clang-debug/bin/keymist`
-- `build/linux-clang-debug/bin/keymist_cpp20_check`
-- `build/linux-clang-debug/bin/keymist_core_tests`
-- `build/linux-clang-debug/bin/keymist_app_tests`
+Artifacts include the `keymist` executable (when `KEYMIST_BUILD_APP=ON`), the
+`keymist_cpp20_check` toolchain probe, and the module test executables
+(`keymist_core_tests`, `keymist_commands_tests`, `keymist_media_tests`,
+`keymist_project_tests`, `keymist_project_io_tests`,
+`keymist_application_tests`, `keymist_app_tests`, plus conditionally
+`keymist_configuration_tests` and `keymist_ui_tests` when the Qt application
+targets are configured). On Windows they are under
+`build/<preset>/bin/Debug/` or `bin/Release/` with `.exe`; on Ninja they sit
+directly in `build/<preset>/bin/`.
 
 The Visual Studio generator is multi-config, so outputs live in a
 `Debug`/`Release` subdirectory. Ninja is single-config, so they sit directly in
@@ -316,10 +311,20 @@ The suite contains the `cpp20_check` toolchain probe plus these groups:
 | `ResultTests` | Success, failure, `Result<void>`, move-only values, invalid access, and propagation. |
 | `ErrorHandlerTests`, `ErrorReportingTests`, `ErrorExceptionTests` | Severity mapping, one-time reporting, and exception conversion. |
 | `LifecycleTests` | States, transitions, startup order, failure handling, cleanup, and exit codes. |
+| `Architecture boundaries` | The non-GoogleTest CTest entry `keymist_architecture_boundaries` checks the generated target-graph manifest: Qt is linked only by the presentation target/executable, `keymist_configuration` exposes no Qt compile interface, and no disallowed Keymist dependency edges exist. It runs with `KEYMIST_BUILD_APP=OFF` for the Qt-free targets that are configured. |
 
-None of them requires a visible GUI. The GoogleTest suites link the
-Qt-independent `keymist_core` and `keymist_lifecycle` libraries, so they run
-without Qt. See [Unit testing](UNIT_TESTING.md) for the full infrastructure.
+These suites link only the Qt-independent libraries (`keymist_core`,
+`keymist_commands`, `keymist_media`, `keymist_project`, `keymist_project_io`,
+`keymist_application`, and `keymist_lifecycle`), so they run without Qt. When Qt
+6 is configured, additional headless `keymist_configuration_tests` (Qt Core) and
+`keymist_ui_tests` (Qt Widgets with `QT_QPA_PLATFORM=offscreen`) run as well.
+See [Unit testing](UNIT_TESTING.md) for the full infrastructure and target
+scoping.
+
+In the current refactoring environment the cached build directories used
+`KEYMIST_BUILD_APP=OFF` because no usable Qt 6 kit was installed, so the Debug
+and Release runs verified the Qt-free suites and the architecture check but not
+the Qt-dependent targets.
 
 The same presets run automatically on Windows and Linux for every push and pull
 request; see [GitHub Actions CI](GITHUB_ACTIONS.md).
@@ -362,11 +367,12 @@ listed in `.gitignore`.
 
 ## 13. How to add a new module
 
-The source tree is prepared for the modules listed in the architecture
-overview: `core`, `media`, `timeline`, `effects`, `audio`, `project`, and `ui`.
-`core` (logging and error handling), `ui`, and `app` (including the
-Qt-independent `keymist_lifecycle` library) are implemented; the others remain
-placeholders until they contain real code, so no empty targets exist.
+The implemented modules are `core`, `commands`, `media`, `project`,
+`project_io`, `application` (Qt-independent services plus the settings contract
+and draft), `app` (Qt-independent `keymist_lifecycle`; and `keymist_configuration`
+plus the `keymist` executable only when `KEYMIST_BUILD_APP=ON`), and `ui`
+(`keymist_ui`, built only with the Qt application). `timeline`, `effects`, and
+`audio` remain reserved until they contain real code, so no empty targets exist.
 
 To add a module:
 
@@ -409,6 +415,18 @@ To add a module:
    `GTest::gtest_main` and `keymist_test_support`, and register the executable
    with `gtest_discover_tests()`. Link `keymist_compile_options` there too. See
    [Unit testing](UNIT_TESTING.md) for a complete example.
+
+6. Keep dependency scope deliberate: use `PRIVATE` for implementation-only
+   dependencies, and only use `PUBLIC`/`INTERFACE` for headers or interface
+   requirements that consumers must inherit. Qt Widgets may appear only in
+   `keymist_ui` and the `keymist` executable; Qt Core is a `PRIVATE` dependency
+   of `keymist_configuration`; every non-presentation library must stay free of
+   Qt. If a module is added to or changes the production target graph, update
+   the target list and allowed edges in `cmake/ArchitectureChecks.cmake` and
+   `cmake/CheckArchitecture.cmake`, then run the
+   `keymist_architecture_boundaries` test. The check reads CMake target
+   properties, so it catches transitive or accidentally public dependencies
+   without scanning source text.
 
 No change to the root `CMakeLists.txt` is needed for a new module: `src/` and
 `tests/` are already added conditionally, and new subdirectories are picked up
@@ -515,32 +533,49 @@ cmake --preset windows-msvc-debug -DKEYMIST_BUILD_TESTS=OFF
 ## CMake layout
 
 ```text
-CMakeLists.txt              Project, options, C++20, subdirectories
+CMakeLists.txt              Project, options, C++20, subdirectories, architecture checks
 CMakePresets.json           Configure, build, and test presets
 cmake/
-├── CompilerOptions.cmake   Compiler validation, flags, sanitizers
-├── PlatformConfig.cmake    Runtime, build type, artifact layout
-├── Dependencies.cmake      Version pins, Threads, Qt discovery, future FFmpeg discovery
-└── TestDependencies.cmake  Test-only GoogleTest discovery and fetching
+├── ArchitectureChecks.cmake    Generates target dependency manifest and registers CTest check
+├── CheckArchitecture.cmake     CTest script validating Qt/layer boundaries from the manifest
+├── CompilerOptions.cmake       Compiler validation, flags, sanitizers
+├── PlatformConfig.cmake        Runtime, build type, artifact layout
+├── Dependencies.cmake          Version pins, Threads, Qt discovery, future FFmpeg discovery
+└── TestDependencies.cmake      Test-only GoogleTest discovery and fetching
 src/
-├── CMakeLists.txt          Adds core, UI, and application targets
-├── core/CMakeLists.txt     keymist_core library, logging, errors, threads
-├── app/CMakeLists.txt      keymist_lifecycle, keymist executable, install rule
-└── ui/CMakeLists.txt       keymist_ui library, Qt AUTOMOC
+├── CMakeLists.txt              Adds implemented module targets; Qt targets only when KEYMIST_BUILD_APP=ON
+├── core/CMakeLists.txt         keymist_core library, logging, errors, threads
+├── commands/CMakeLists.txt     keymist_commands library (Qt-free)
+├── media/CMakeLists.txt        keymist_media library (Qt-free)
+├── project/CMakeLists.txt      keymist_project library (Qt-free)
+├── project_io/CMakeLists.txt   keymist_project_io library (Qt-free)
+├── application/CMakeLists.txt  keymist_application library (Qt-free)
+├── app/CMakeLists.txt          keymist_lifecycle library, Qt executable, install rule
+├── app/configuration/CMakeLists.txt  keymist_configuration adapter (Qt Core private)
+└── ui/CMakeLists.txt           keymist_ui library, Qt Widgets, AUTOMOC/AUTOUIC
 tests/
-├── CMakeLists.txt          Configures GoogleTest and test subdirectories
-├── support/                TemporaryDirectory and shared test helpers
-├── cpp20/                  C++20 verification check
-├── core/                   Logging and error-handling GoogleTest suites
-└── app/                    Qt-independent application lifecycle tests
+├── CMakeLists.txt              Configures GoogleTest and test subdirectories
+├── support/                    TemporaryDirectory and shared test helpers
+├── cpp20/                      C++20 verification check
+├── core/                       Core GoogleTest suites
+├── commands/                   Command GoogleTest suites
+├── media/                      Media/probing GoogleTest suites
+├── project/                    Project/timeline model GoogleTest suites
+├── project_io/                 Project-file GoogleTest suites
+├── application/                Application services/settings-workflow suites (Qt-free)
+└── app/                        Lifecycle (Qt-free), configuration adapter (Qt Core), UI (Qt Widgets)
 ```
 
-The root file stays declarative: options, the language standard, and
-`add_subdirectory()` calls. Compiler, platform, and dependency logic lives in
-`cmake/` so future modules reuse it instead of duplicating flags.
+The root file stays declarative: options, the language standard,
+`add_subdirectory()` calls, and inclusion of `ArchitectureChecks`. Compiler,
+platform, dependency, and architecture-check logic lives in `cmake/` so future
+modules reuse it instead of duplicating flags.
 
-Qt code generation (`AUTOMOC`, `AUTOUIC`, `AUTORCC`) is enabled in
-`src/app/CMakeLists.txt`, and `AUTOMOC`/`AUTOUIC` in `src/ui/CMakeLists.txt`,
-the only Qt consumers. The tests remain buildable without Qt. Enable Qt
-automation per target directory rather than globally if another module starts
-using Qt.
+Qt code generation (`AUTOMOC`, `AUTOUIC`, `AUTORCC`) is scoped to Qt targets:
+`src/ui/CMakeLists.txt` enables `AUTOMOC`/`AUTOUIC`, and `src/app/CMakeLists.txt`
+enables them only inside its `if(KEYMIST_BUILD_APP)` block around the
+`keymist` executable. Every Qt-free target can be configured and tested with
+`KEYMIST_BUILD_APP=OFF`. `Qt6::Widgets` is public only on `keymist_ui` (whose
+public headers derive from Qt widget types) and linked privately by the
+executable; no lower layer links Qt. Qt automation stays per target rather than
+global so Qt never leaks into the Qt-free libraries.

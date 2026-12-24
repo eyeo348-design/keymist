@@ -71,3 +71,9 @@ add_subdirectory(src)
 if(KEYMIST_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
+
+# ---------------------------------------------------------------------------
+# Architecture boundary checks
+# ---------------------------------------------------------------------------
+
+include(ArchitectureChecks)

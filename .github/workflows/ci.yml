@@ -68,7 +68,7 @@ jobs:
             qt_arch: linux_gcc_64
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Show toolchain versions
         run: cmake --version
@@ -117,7 +117,7 @@ jobs:
     continue-on-error: true
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Linux build dependencies
         run: |

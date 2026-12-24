@@ -101,6 +101,19 @@ private:
     std::shared_ptr<ProbeTaskState> state_;
 };
 
+// Configuration for a ProbeService. Kept at namespace scope because its
+// default member initializers cannot be used from a default argument of the
+// enclosing ProbeService class on GCC and Clang; ProbeService::Config remains
+// an alias so existing callers keep the same spelling and aggregate usage.
+struct ProbeServiceConfig
+{
+    std::size_t workerThreads = 2;
+    std::size_t maxQueuedTasks = 32;
+    std::size_t maxBatchFiles = 256;
+    bool cacheEnabled = true;
+    std::size_t cacheEntries = 128;
+};
+
 // Owns a backend, a worker pool, and a small result cache. One service can be
 // shared by an application; it contains no global state. Concurrency is bounded
 // by the worker count, and the pending-task queue is bounded by maxQueuedTasks.
@@ -110,14 +123,7 @@ private:
 class ProbeService final
 {
 public:
-    struct Config
-    {
-        std::size_t workerThreads = 2;
-        std::size_t maxQueuedTasks = 32;
-        std::size_t maxBatchFiles = 256;
-        bool cacheEnabled = true;
-        std::size_t cacheEntries = 128;
-    };
+    using Config = ProbeServiceConfig;
 
     explicit ProbeService(std::unique_ptr<ProbeBackend> backend,
                           Config config = {});

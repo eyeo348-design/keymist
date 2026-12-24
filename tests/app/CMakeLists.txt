@@ -17,9 +17,9 @@ gtest_discover_tests(keymist_app_tests
     DISCOVERY_TIMEOUT 30
 )
 
-# The configuration service uses QSettings, so these tests link Qt Core but do
-# not create a QApplication or a window. They are skipped when the application
-# (and therefore Qt) is disabled.
+# The configuration service and its tests use QSettings/QByteArray directly,
+# so these tests link Qt Core but do not create a QApplication or a window.
+# They are skipped when the application (and therefore Qt) is disabled.
 if(TARGET keymist_configuration)
     add_executable(keymist_configuration_tests
         configuration/configuration_test.cpp
@@ -32,6 +32,7 @@ if(TARGET keymist_configuration)
         keymist_compile_options
         keymist_test_support
         GTest::gtest_main
+        Qt6::Core
     )
 
     gtest_discover_tests(keymist_configuration_tests

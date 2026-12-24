@@ -1,4 +1,5 @@
-#include "configuration/SettingsDraft.h"
+#include "configuration/ConfigurationService.h"
+#include "keymist/application/SettingsDraft.h"
 
 #include "TemporaryDirectory.h"
 
@@ -14,12 +15,12 @@
 namespace
 {
 
+using keymist::application::SettingsDraft;
+using keymist::application::kDefaultRecentProjectsLimit;
+using keymist::application::kDefaultRestoreWindowGeometry;
+using keymist::application::kMaxRecentProjectsLimit;
+using keymist::application::kMinRecentProjectsLimit;
 using keymist::configuration::ConfigurationService;
-using keymist::configuration::SettingsDraft;
-using keymist::configuration::kDefaultRecentProjectsLimit;
-using keymist::configuration::kDefaultRestoreWindowGeometry;
-using keymist::configuration::kMaxRecentProjectsLimit;
-using keymist::configuration::kMinRecentProjectsLimit;
 using keymist::core::errors::ErrorCode;
 using keymist::core::logging::LogConfig;
 using keymist::core::logging::Logger;

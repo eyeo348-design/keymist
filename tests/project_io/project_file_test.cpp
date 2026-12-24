@@ -200,7 +200,7 @@ TEST(ProjectFileTest, LoadTruncatedFileFails)
 TEST(ProjectFileTest, ResolveRelativePathAgainstProjectDirectory)
 {
     const std::filesystem::path directory =
-        std::filesystem::path("C:/projects/example");
+        std::filesystem::current_path() / "projects" / "example";
     const std::filesystem::path projectPath = directory / "project.keymist";
 
     const std::filesystem::path resolved =
@@ -214,7 +214,7 @@ TEST(ProjectFileTest, ResolveRelativePathAgainstProjectDirectory)
 TEST(ProjectFileTest, ResolveRelativeParentTraversalIsLexical)
 {
     const std::filesystem::path directory =
-        std::filesystem::path("C:/projects/example");
+        std::filesystem::current_path() / "projects" / "example";
     const std::filesystem::path projectPath =
         directory / "sequences" / "project.keymist";
 

@@ -98,12 +98,17 @@ jobs:
         run: cmake --preset ${{ matrix.preset }} -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}"
 
       - name: Build (${{ matrix.preset }})
+        # The Qt UI test executable runs at build time. On headless Linux runners
+        # Qt needs the offscreen platform plugin; this is harmless on Windows.
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: cmake --build --preset ${{ matrix.preset }}
 
       - name: Test (${{ matrix.preset }})
-        # The test presets build and run the GoogleTest suites plus the C++20
-        # probe. Tests are headless: they do not create a window or need a
-        # display, so no Xvfb or offscreen platform is required.
+        # The Qt UI tests run headless on Linux without a display, so they use
+        # Qt's offscreen platform plugin; this is harmless on Windows.
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: ctest --preset ${{ matrix.preset }} --output-on-failure
 
   # Informational compatibility check. Clang is not a required compiler; this
@@ -135,7 +140,15 @@ jobs:
         run: cmake --preset linux-clang-debug -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}"
 
       - name: Build (linux-clang-debug)
+        # The Qt UI test executable runs at build time; the offscreen platform
+        # plugin is required on headless Linux runners.
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: cmake --build --preset linux-clang-debug
 
       - name: Test (linux-clang-debug)
+        # The Qt UI tests run headless on Linux without a display, so they use
+        # Qt's offscreen platform plugin.
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: ctest --preset linux-clang-debug --output-on-failure

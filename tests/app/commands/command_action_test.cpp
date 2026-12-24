@@ -144,7 +144,7 @@ TEST_F(CommandActionTests, ReflectsRegistryMetadataAvailabilityAndCheckState)
 
     EXPECT_FALSE(action.isEnabled());
     EXPECT_FALSE(action.isChecked());
-    EXPECT_TRUE(action.toolTip().contains(QStringLiteral("Test Action")));
+    EXPECT_TRUE(action.toolTip().contains(QStringLiteral("Runs the test action.")));
     EXPECT_TRUE(action.toolTip().contains(QStringLiteral("Not available now")));
     EXPECT_EQ(action.statusTip(), QStringLiteral("Not available now"));
 

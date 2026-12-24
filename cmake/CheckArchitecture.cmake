@@ -217,14 +217,16 @@ if("keymist_ui" IN_LIST _present_targets)
     keymist_require_compile_dependency(keymist_ui "Qt6::Widgets")
 endif()
 
-# Executable composition root: may link presentation and infrastructure, but
-# must not create a hidden path for lower layers to link Qt Widgets.
+# Executable composition root: may link presentation and infrastructure. It
+# links the presentation layer, so Qt Widgets and the Qt targets it transitively
+# brings with it (Qt Core and Qt Gui) are allowed here; lower layers remain
+# Qt-free and are checked by their own entries above.
 if("keymist" IN_LIST _present_targets)
     keymist_require_target(keymist_configuration)
     keymist_require_target(keymist_ui)
     keymist_check_dependencies(keymist
         "keymist_application;keymist_commands;keymist_configuration;keymist_core;keymist_lifecycle;keymist_ui;keymist_compile_options"
-        "Qt6::Widgets" "")
+        "Qt6::Core;Qt6::Gui;Qt6::Widgets" "")
     keymist_require_link_dependency(keymist "Qt6::Widgets")
 endif()
 

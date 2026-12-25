@@ -8,6 +8,7 @@
 #include <QApplication>
 
 #include <memory>
+#include <string_view>
 
 class QEvent;
 
@@ -18,6 +19,7 @@ class CommandRegistry;
 
 namespace keymist::ui
 {
+class Localization;
 class MainWindow;
 }
 
@@ -63,6 +65,13 @@ private:
     [[nodiscard]] bool isSettingsAvailable() const noexcept override;
     [[nodiscard]] core::errors::Result<void> openSettings() override;
     [[nodiscard]] core::errors::Result<void> exitApplication() override;
+    [[nodiscard]] bool isWorkspaceAvailable() const noexcept override;
+    [[nodiscard]] bool
+    isWorkspacePanelVisible(std::string_view panelId) const noexcept override;
+    [[nodiscard]] core::errors::Result<void>
+    toggleWorkspacePanel(std::string_view panelId) override;
+    [[nodiscard]] core::errors::Result<void> resetWorkspace() override;
+    [[nodiscard]] core::errors::Result<void> showAbout() override;
 
     bool startUp();
 
@@ -79,7 +88,9 @@ private:
     void shutdownApplicationServices() noexcept;
     void shutdownConfiguration();
     void restoreMainWindowGeometry();
+    void restoreMainWindowWorkspace();
     [[nodiscard]] core::errors::Result<void> openSettingsDialog();
+    [[nodiscard]] core::errors::Result<void> showAboutDialog();
     void shutdownLogging() noexcept;
 
     void reportStartupFailure(const core::errors::Error &error) noexcept;
@@ -91,7 +102,9 @@ private:
     std::unique_ptr<application::ApplicationServices> applicationServices_;
     std::unique_ptr<commands::CommandRegistry> commandRegistry_;
     std::unique_ptr<ui::MainWindow> mainWindow_;
+    std::unique_ptr<ui::Localization> localization_;
     bool loggingInitialized_ = false;
+    bool preserveStoredWorkspaceLayout_ = false;
 };
 
 } // namespace keymist

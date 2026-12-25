@@ -78,6 +78,19 @@ public:
     [[nodiscard]] const std::string &mainWindowGeometry() const noexcept;
     void setMainWindowGeometry(std::string geometry);
 
+    // Opaque platform workspace-layout bytes (produced by
+    // QMainWindow::saveState()) and the layout format version that produced
+    // them. The presentation layer validates the version and falls back to its
+    // default layout when the stored state is invalid or incompatible.
+    [[nodiscard]] bool hasWorkspaceLayout() const noexcept;
+    [[nodiscard]] const std::string &workspaceLayout() const noexcept;
+    [[nodiscard]] int workspaceLayoutVersion() const noexcept;
+
+    // Stores a complete layout snapshot. An empty layout clears both values
+    // and returns true. A non-empty layout requires a positive version; an
+    // invalid version is rejected without changing the stored state.
+    [[nodiscard]] bool setWorkspaceLayout(std::string layout, int version);
+
     // When false, the application neither restores nor saves the main-window
     // geometry. The stored geometry is kept so re-enabling the preference can
     // restore the last saved layout.
@@ -128,6 +141,8 @@ private:
     std::unique_ptr<SettingsBackend> backend_;
     int schemaVersion_ = kCurrentSchemaVersion;
     std::string mainWindowGeometry_;
+    std::string workspaceLayout_;
+    int workspaceLayoutVersion_ = 0;
     std::vector<std::filesystem::path> recentProjects_;
     int recentProjectsLimit_ = kDefaultRecentProjectsLimit;
     bool restoreWindowGeometry_ = kDefaultRestoreWindowGeometry;

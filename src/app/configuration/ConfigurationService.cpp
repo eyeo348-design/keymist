@@ -39,6 +39,8 @@ namespace
 
 constexpr auto kSchemaVersionKey = "meta/schemaVersion";
 constexpr auto kMainWindowGeometryKey = "ui/mainWindowGeometry";
+constexpr auto kWorkspaceLayoutKey = "ui/workspaceLayout";
+constexpr auto kWorkspaceLayoutVersionKey = "ui/workspaceLayoutVersion";
 constexpr auto kRestoreWindowGeometryKey = "ui/restoreWindowGeometry";
 constexpr auto kRecentProjectsKey = "project/recentProjects";
 constexpr auto kRecentProjectsLimitKey = "project/recentProjectsLimit";
@@ -291,6 +293,76 @@ core::errors::Result<void> ConfigurationService::load()
             }
         }
 
+        bool workspaceLayoutInvalid = false;
+        std::string workspaceLayoutBytes;
+        int workspaceLayoutVersion = 0;
+
+        const QVariant layoutValue =
+            backend_->settings->value(QString::fromLatin1(kWorkspaceLayoutKey));
+
+        if (layoutValue.isValid())
+        {
+            if (layoutValue.metaType().id() == QMetaType::QByteArray)
+            {
+                const QByteArray bytes = layoutValue.toByteArray();
+
+                if (!bytes.isEmpty())
+                {
+                    workspaceLayoutBytes.assign(
+                        bytes.constData(),
+                        static_cast<std::size_t>(bytes.size()));
+                }
+                else
+                {
+                    workspaceLayoutInvalid = true;
+                }
+            }
+            else
+            {
+                workspaceLayoutInvalid = true;
+            }
+        }
+
+        const QVariant layoutVersionValue = backend_->settings->value(
+            QString::fromLatin1(kWorkspaceLayoutVersionKey));
+
+        if (layoutVersionValue.isValid())
+        {
+            bool parsed = false;
+            const int parsedVersion = layoutVersionValue.toInt(&parsed);
+
+            if (!parsed || parsedVersion <= 0)
+            {
+                workspaceLayoutInvalid = true;
+            }
+            else
+            {
+                workspaceLayoutVersion = parsedVersion;
+            }
+        }
+
+        const bool layoutPresent = !workspaceLayoutBytes.empty();
+        const bool versionPresent = workspaceLayoutVersion != 0;
+
+        if (workspaceLayoutInvalid || layoutPresent != versionPresent)
+        {
+            if (layoutValue.isValid() || layoutVersionValue.isValid())
+            {
+                KEYMIST_LOG_WARN(
+                    "Ignoring invalid workspace layout in application "
+                    "settings");
+                dirty_ = true;
+            }
+
+            workspaceLayout_.clear();
+            workspaceLayoutVersion_ = 0;
+        }
+        else
+        {
+            workspaceLayout_ = std::move(workspaceLayoutBytes);
+            workspaceLayoutVersion_ = workspaceLayoutVersion;
+        }
+
         const QVariant restoreValue =
             backend_->settings->value(QString::fromLatin1(kRestoreWindowGeometryKey));
 
@@ -517,6 +589,23 @@ core::errors::Result<void> ConfigurationService::save()
                            static_cast<qsizetype>(mainWindowGeometry_.size())));
         }
 
+        if (workspaceLayout_.empty() || workspaceLayoutVersion_ <= 0)
+        {
+            backend_->settings->remove(QString::fromLatin1(kWorkspaceLayoutKey));
+            backend_->settings->remove(
+                QString::fromLatin1(kWorkspaceLayoutVersionKey));
+        }
+        else
+        {
+            backend_->settings->setValue(
+                QString::fromLatin1(kWorkspaceLayoutKey),
+                QByteArray(workspaceLayout_.data(),
+                           static_cast<qsizetype>(workspaceLayout_.size())));
+            backend_->settings->setValue(
+                QString::fromLatin1(kWorkspaceLayoutVersionKey),
+                workspaceLayoutVersion_);
+        }
+
         if (recentProjects_.empty())
         {
             backend_->settings->remove(QString::fromLatin1(kRecentProjectsKey));
@@ -595,6 +684,52 @@ void ConfigurationService::setMainWindowGeometry(std::string geometry)
 
     mainWindowGeometry_ = std::move(geometry);
     dirty_ = true;
+}
+
+bool ConfigurationService::hasWorkspaceLayout() const noexcept
+{
+    return !workspaceLayout_.empty() && workspaceLayoutVersion_ > 0;
+}
+
+const std::string &ConfigurationService::workspaceLayout() const noexcept
+{
+    return workspaceLayout_;
+}
+
+int ConfigurationService::workspaceLayoutVersion() const noexcept
+{
+    return workspaceLayoutVersion_;
+}
+
+bool ConfigurationService::setWorkspaceLayout(std::string layout, int version)
+{
+    if (layout.empty())
+    {
+        if (workspaceLayout_.empty() && workspaceLayoutVersion_ == 0)
+        {
+            return true;
+        }
+
+        workspaceLayout_.clear();
+        workspaceLayoutVersion_ = 0;
+        dirty_ = true;
+        return true;
+    }
+
+    if (version <= 0)
+    {
+        return false;
+    }
+
+    if (workspaceLayout_ == layout && workspaceLayoutVersion_ == version)
+    {
+        return true;
+    }
+
+    workspaceLayout_ = std::move(layout);
+    workspaceLayoutVersion_ = version;
+    dirty_ = true;
+    return true;
 }
 
 bool ConfigurationService::restoreWindowGeometry() const noexcept
@@ -841,6 +976,8 @@ void ConfigurationService::resetToDefaults()
     backend_.reset();
     schemaVersion_ = kCurrentSchemaVersion;
     mainWindowGeometry_.clear();
+    workspaceLayout_.clear();
+    workspaceLayoutVersion_ = 0;
     recentProjects_.clear();
     recentProjectsLimit_ = kDefaultRecentProjectsLimit;
     restoreWindowGeometry_ = kDefaultRestoreWindowGeometry;

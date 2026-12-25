@@ -9,12 +9,17 @@
 #include "keymist/core/logging/Logger.h"
 #include "keymist/core/types/Version.h"
 #include "keymist/media/probe/FfprobeBackend.h"
+#include "keymist/ui/Icons.h"
+#include "keymist/ui/Localization.h"
 #include "keymist/ui/MainWindow.h"
 #include "keymist/ui/SettingsDialog.h"
+#include "keymist/ui/Theme.h"
+#include "keymist/ui/Workspace.h"
 #include "logging/QtLogAdapter.h"
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QMessageBox>
 #include <QString>
 #include <QtGlobal>
 
@@ -467,19 +472,188 @@ core::errors::Result<void> Application::initializeMainWindow()
             .withContext("during main window initialization");
     }
 
+    // Presentation-wide setup happens before any widget is constructed so the
+    // window, dialogs, and future panels share one palette and stylesheet.
+    ui::applyDarkTheme(*this);
+    localization_ = std::make_unique<ui::Localization>(*this);
+    setWindowIcon(ui::icon(ui::IconName::Application));
+
     // make_unique may throw std::bad_alloc; the lifecycle converts exceptions
     // from startup actions into a structured error.
     mainWindow_ = std::make_unique<ui::MainWindow>(
         *commandRegistry_, commands::CommandContext::application());
 
-    // The application layer owns the menu composition; the window owns the
-    // resulting Qt actions and dispatches them through the shared registry.
-    mainWindow_->addFileCommand(app::commands::openSettingsCommandId());
-    mainWindow_->addFileSeparator();
-    mainWindow_->addFileCommand(app::commands::exitCommandId());
+    using ui::MainMenu;
+    namespace appCommands = app::commands;
+
+    // File menu.
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::newProjectCommandId());
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::openProjectCommandId());
+    (void)mainWindow_->openRecentMenu();
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::saveProjectCommandId());
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::saveProjectAsCommandId());
+    mainWindow_->addMenuSeparator(MainMenu::File);
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::projectSettingsCommandId());
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::closeProjectCommandId());
+    mainWindow_->addMenuSeparator(MainMenu::File);
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::exitCommandId());
+
+    // Edit menu.
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::undoCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::redoCommandId());
+    mainWindow_->addMenuSeparator(MainMenu::Edit);
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::cutCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::copyCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::pasteCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::duplicateCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::deleteCommandId());
+    mainWindow_->addMenuSeparator(MainMenu::Edit);
+    mainWindow_->addMenuCommand(MainMenu::Edit, appCommands::openSettingsCommandId());
+
+    // View menu.
+    if (QMenu *workspaces = mainWindow_->workspacesMenu())
+    {
+        mainWindow_->addMenuSubmenuCommand(workspaces,
+                                           appCommands::defaultWorkspaceCommandId());
+    }
+    mainWindow_->addMenuCommand(MainMenu::View, appCommands::resetWorkspaceCommandId());
+    if (QMenu *panels = mainWindow_->panelsMenu())
+    {
+        mainWindow_->addMenuSubmenuCommand(panels, appCommands::mediaLibraryPanelCommandId());
+        mainWindow_->addMenuSubmenuCommand(panels, appCommands::propertiesPanelCommandId());
+        mainWindow_->addMenuSubmenuCommand(panels, appCommands::timelinePanelCommandId());
+    }
+    if (QMenu *zoom = mainWindow_->zoomMenu())
+    {
+        mainWindow_->addMenuSubmenuCommand(zoom, appCommands::zoomInCommandId());
+        mainWindow_->addMenuSubmenuCommand(zoom, appCommands::zoomOutCommandId());
+        mainWindow_->addMenuSubmenuCommand(zoom, appCommands::resetZoomCommandId());
+    }
+
+    // Playback menu.
+    mainWindow_->addMenuCommand(MainMenu::Playback, appCommands::playPauseCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Playback, appCommands::stopPlaybackCommandId());
+    mainWindow_->addMenuSeparator(MainMenu::Playback);
+    mainWindow_->addMenuCommand(MainMenu::Playback, appCommands::previousFrameCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Playback, appCommands::nextFrameCommandId());
+
+    // Tools menu.
+    mainWindow_->addMenuCommand(MainMenu::Tools, appCommands::selectionToolCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Tools, appCommands::moveToolCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Tools, appCommands::trimToolCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Tools, appCommands::splitToolCommandId());
+
+    // Help menu.
+    mainWindow_->addMenuCommand(MainMenu::Help, appCommands::documentationCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Help, appCommands::keyboardShortcutsCommandId());
+    mainWindow_->addMenuCommand(MainMenu::Help, appCommands::reportIssueCommandId());
+    mainWindow_->addMenuSeparator(MainMenu::Help);
+    mainWindow_->addMenuCommand(MainMenu::Help, appCommands::aboutCommandId());
+
+    // Main toolbar: project actions, edit history, and editing tools.
+    mainWindow_->addToolBarCommand(appCommands::newProjectCommandId());
+    mainWindow_->addToolBarCommand(appCommands::openProjectCommandId());
+    mainWindow_->addToolBarCommand(appCommands::saveProjectCommandId());
+    mainWindow_->addToolBarSeparator();
+    mainWindow_->addToolBarCommand(appCommands::undoCommandId());
+    mainWindow_->addToolBarCommand(appCommands::redoCommandId());
+    mainWindow_->addToolBarSeparator();
+    mainWindow_->addToolBarCommand(appCommands::selectionToolCommandId());
+    mainWindow_->addToolBarCommand(appCommands::moveToolCommandId());
+    mainWindow_->addToolBarCommand(appCommands::splitToolCommandId());
+
+    // A dock closed through its own title-bar button must keep the matching
+    // View > Show/Hide Panels check state in sync.
+    connect(&mainWindow_->workspace(), &ui::Workspace::panelVisibilityChanged,
+            this, [this](const QString &panelId, bool) {
+                if (!mainWindow_)
+                {
+                    return;
+                }
+
+                const std::string id = panelId.toStdString();
+
+                if (id == "media_library")
+                {
+                    mainWindow_->refreshCommand(
+                        app::commands::mediaLibraryPanelCommandId());
+                }
+                else if (id == "properties")
+                {
+                    mainWindow_->refreshCommand(
+                        app::commands::propertiesPanelCommandId());
+                }
+                else if (id == "timeline")
+                {
+                    mainWindow_->refreshCommand(
+                        app::commands::timelinePanelCommandId());
+                }
+            });
+
+    if (applicationServices_ != nullptr)
+    {
+        const auto &session = applicationServices_->projectSession();
+
+        if (session.hasProject() && session.project() != nullptr)
+        {
+            mainWindow_->setProjectDisplay(
+                QString::fromStdString(session.project()->metadata().name()),
+                session.isModified());
+        }
+        else
+        {
+            mainWindow_->setProjectDisplay({}, false);
+        }
+    }
 
     restoreMainWindowGeometry();
+    restoreMainWindowWorkspace();
     return core::errors::Result<void>::success();
+}
+
+void Application::restoreMainWindowWorkspace()
+{
+    preserveStoredWorkspaceLayout_ = false;
+
+    if (!configuration_ || !mainWindow_ || !configuration_->isLoaded() ||
+        !configuration_->hasWorkspaceLayout())
+    {
+        return;
+    }
+
+    const int storedVersion = configuration_->workspaceLayoutVersion();
+
+    if (storedVersion > ui::Workspace::kLayoutVersion)
+    {
+        // Do not overwrite a layout written by a newer Keymist version.
+        preserveStoredWorkspaceLayout_ = true;
+        KEYMIST_LOG_WARN(
+            "Saved workspace layout version {} is newer than supported "
+            "version {}; using the default layout and preserving the stored "
+            "layout",
+            storedVersion, ui::Workspace::kLayoutVersion);
+        mainWindow_->resetWorkspace();
+        return;
+    }
+
+    if (storedVersion != ui::Workspace::kLayoutVersion)
+    {
+        KEYMIST_LOG_INFO(
+            "Saved workspace layout version {} is outdated; using the default "
+            "layout",
+            storedVersion);
+        mainWindow_->resetWorkspace();
+        return;
+    }
+
+    const QByteArray layout =
+        toQByteArray(configuration_->workspaceLayout());
+
+    if (layout.isEmpty() || !mainWindow_->restoreWorkspaceLayout(layout))
+    {
+        KEYMIST_LOG_WARN(
+            "Saved workspace layout is invalid; using the default layout");
+    }
 }
 
 void Application::restoreMainWindowGeometry()
@@ -514,6 +688,124 @@ void Application::restoreMainWindowGeometry()
     // QWidget::restoreGeometry() also moves a window that would otherwise be
     // restored entirely outside the available screens, so no additional
     // screen geometry check is required here.
+}
+
+bool Application::isWorkspaceAvailable() const noexcept
+{
+    return mainWindow_ != nullptr;
+}
+
+bool Application::isWorkspacePanelVisible(
+    std::string_view panelId) const noexcept
+{
+    if (!mainWindow_)
+    {
+        return false;
+    }
+
+    const std::string id(panelId);
+    const auto &workspace = mainWindow_->workspace();
+    return workspace.containsPanel(id) && workspace.isPanelVisible(id);
+}
+
+core::errors::Result<void>
+Application::toggleWorkspacePanel(std::string_view panelId)
+{
+    if (!mainWindow_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "The workspace is not available yet.")
+            .withModule("application")
+            .withContext("while toggling a workspace panel");
+    }
+
+    auto &workspace = mainWindow_->workspace();
+    const std::string id(panelId);
+
+    if (!workspace.containsPanel(id))
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::InvalidArgument,
+                   "Unknown workspace panel identifier")
+            .withModule("application")
+            .withDetail(id);
+    }
+
+    if (workspace.isCentralPanel(id))
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::InvalidArgument,
+                   "The central workspace panel cannot be hidden")
+            .withModule("application")
+            .withDetail(id);
+    }
+
+    const bool visible = !workspace.isPanelVisible(id);
+    workspace.setPanelVisible(id, visible);
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::resetWorkspace()
+{
+    if (!mainWindow_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "The workspace is not available yet.")
+            .withModule("application")
+            .withContext("while resetting the workspace");
+    }
+
+    preserveStoredWorkspaceLayout_ = false;
+    mainWindow_->resetWorkspace();
+    mainWindow_->refreshAllCommands();
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::showAbout()
+{
+    return showAboutDialog();
+}
+
+core::errors::Result<void> Application::showAboutDialog()
+{
+    if (!mainWindow_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Cannot show application information without an active "
+                   "main window")
+            .withModule("application")
+            .withContext("while showing application information");
+    }
+
+    QString details = QCoreApplication::translate(
+                          "Commands", "Keymist version: %1")
+                          .arg(toQString(metadata_.version));
+    details += QLatin1Char('\n') +
+               QCoreApplication::translate("Commands", "Qt version: %1")
+                   .arg(QString::fromLatin1(qVersion()));
+
+    if (!metadata_.buildType.empty())
+    {
+        details += QLatin1Char('\n') +
+                   QCoreApplication::translate("Commands", "Build type: %1")
+                       .arg(toQString(metadata_.buildType));
+    }
+
+    if (!metadata_.commit.empty())
+    {
+        details += QLatin1Char('\n') +
+                   QCoreApplication::translate("Commands", "Commit: %1")
+                       .arg(toQString(metadata_.commit));
+    }
+
+    QMessageBox::about(mainWindow_.get(),
+                       QCoreApplication::translate("Commands",
+                                                   "About Keymist"),
+                       details);
+    return core::errors::Result<void>::success();
 }
 
 bool Application::isSettingsAvailable() const noexcept
@@ -595,12 +887,30 @@ void Application::shutdownMainWindow()
         return;
     }
 
-    if (configuration_ && configuration_->isLoaded() &&
-        !configuration_->isReadOnly() &&
-        configuration_->restoreWindowGeometry())
+    if (!configuration_ || !configuration_->isLoaded() ||
+        configuration_->isReadOnly())
+    {
+        mainWindow_.reset();
+        return;
+    }
+
+    if (configuration_->restoreWindowGeometry())
     {
         configuration_->setMainWindowGeometry(
             toStdString(mainWindow_->saveGeometry()));
+    }
+
+    // A layout written by a newer Keymist version was preserved during
+    // startup; never overwrite it with a layout this version cannot represent.
+    if (!preserveStoredWorkspaceLayout_)
+    {
+        const QByteArray layout = mainWindow_->saveWorkspaceLayout();
+
+        if (!layout.isEmpty())
+        {
+            (void)configuration_->setWorkspaceLayout(
+                toStdString(layout), ui::Workspace::kLayoutVersion);
+        }
     }
 
     mainWindow_.reset();

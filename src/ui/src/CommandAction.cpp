@@ -4,7 +4,9 @@
 #include "keymist/commands/CommandRegistry.h"
 #include "keymist/commands/CommandShortcut.h"
 #include "keymist/core/errors/ErrorHandler.h"
+#include "keymist/ui/Icons.h"
 
+#include <QCoreApplication>
 #include <QIcon>
 #include <QKeyCombination>
 #include <QKeySequence>
@@ -12,6 +14,7 @@
 #include <QString>
 #include <QtGlobal>
 
+#include <string>
 #include <string_view>
 
 namespace
@@ -25,6 +28,19 @@ QString toQString(std::string_view text)
     }
 
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+// Command labels, descriptions, and availability reasons are authored as
+// English metadata and translated in the presentation layer. The command
+// domain stays Qt- and locale-independent.
+QString translateCommandText(const std::string &text)
+{
+    if (text.empty())
+    {
+        return {};
+    }
+
+    return QCoreApplication::translate("Commands", text.c_str());
 }
 
 Qt::Key toQtKey(keymist::commands::Key key)
@@ -286,13 +302,15 @@ void CommandAction::refresh()
 
     const auto &metadata = metadataResult.value();
 
-    setText(toQString(metadata.name));
-    setToolTip(toQString(metadata.description));
-    setStatusTip(toQString(metadata.description));
+    setText(translateCommandText(metadata.name));
+    setToolTip(translateCommandText(metadata.description));
+    setStatusTip(translateCommandText(metadata.description));
 
     if (metadata.icon && !metadata.icon->empty())
     {
-        setIcon(QIcon(toQString(*metadata.icon)));
+        const QIcon themedIcon = iconFromName(*metadata.icon);
+        setIcon(themedIcon.isNull() ? QIcon(toQString(*metadata.icon))
+                                    : themedIcon);
     }
     else
     {
@@ -332,8 +350,8 @@ void CommandAction::refresh()
 
     if (!availability.isAvailable && !availability.reason.empty())
     {
-        const QString description = toQString(metadata.description);
-        const QString reason = toQString(availability.reason);
+        const QString description = translateCommandText(metadata.description);
+        const QString reason = translateCommandText(availability.reason);
 
         setToolTip(description.isEmpty()
                        ? reason

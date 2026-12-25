@@ -16,11 +16,19 @@ set(CMAKE_AUTOUIC ON)
 
 add_library(keymist_ui STATIC
     include/keymist/ui/CommandAction.h
+    include/keymist/ui/Icons.h
+    include/keymist/ui/Localization.h
     include/keymist/ui/MainWindow.h
     include/keymist/ui/SettingsDialog.h
+    include/keymist/ui/Theme.h
+    include/keymist/ui/Workspace.h
     src/CommandAction.cpp
+    src/Icons.cpp
+    src/Localization.cpp
     src/MainWindow.cpp
     src/SettingsDialog.cpp
+    src/Theme.cpp
+    src/Workspace.cpp
 )
 
 # Public headers are included as "keymist/ui/...".

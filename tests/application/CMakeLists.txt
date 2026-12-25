@@ -8,11 +8,13 @@
 
 add_executable(keymist_application_tests
     application_settings_test.cpp
+    edit_operations_test.cpp
     project_session_test.cpp
     media_import_service_test.cpp
     timeline_service_test.cpp
     command_integration_test.cpp
     application_services_test.cpp
+    undo_history_test.cpp
 )
 
 target_link_libraries(keymist_application_tests PRIVATE

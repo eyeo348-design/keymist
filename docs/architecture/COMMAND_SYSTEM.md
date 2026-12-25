@@ -409,16 +409,22 @@ the application host must outlive command execution.
 
 ## 13. Undo/Redo boundary
 
-There is no undo/redo system in Keymist yet, and the command system does not
-implement or claim one. Commands are user-action dispatch and validation
-metadata, not undoable transactions and not an undo history. They do not record
-reversible edits, coalesce changes, or own document state.
+Reversible clip editing and undo/redo now exist in `keymist_project::edit` and
+`keymist_application` (`EditOperations`, `UndoHistory`), but the command system
+does not implement or claim undo. Commands are user-action dispatch and
+validation metadata, not undoable transactions and not an undo history. They do
+not record reversible edits, coalesce changes, or own document state. No
+timeline edit commands are registered yet.
 
-When real editing operations and an undo system are introduced, commands that
-invoke edits should call those operations in the domain/operation layer and
-participate in that layer's documented undo mechanism. Undo/redo themselves
+When timeline edit commands are added, their handlers call
+`application::EditOperations` and record successful operations in
+`UndoHistory` using explicit references wired at composition time. Undo/redo
+commands call `UndoHistory`; they do not re-run the original edit command and
+do not bypass validation. See
+[Module interfaces](MODULE_INTERFACES.md) and
+[ADR 0002](../decisions/0002-timeline-edit-command-undo-boundaries.md). Undo/redo
 must not be faked by wrapping simple state assignments or by adding commands for
-nonexistent editing behavior now.
+nonexistent editing behavior.
 
 ## 14. Adding a command
 

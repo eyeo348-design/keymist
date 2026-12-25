@@ -325,9 +325,15 @@ the project domain implements today:
 | `removeSequence(sequenceId)` | Requires an active project (`ResourceUnavailable`). Copies the active document, calls `ProjectDocument::removeSequence()`, and publishes through `replaceProject()`. The domain rejects unknown sequences and sequences that still contain markers or track clips with `InvalidArgument`, leaving the project unchanged. Removing an empty existing sequence marks the session modified and returns success. |
 
 The service owns no sequence, track, clip, marker, link-group, or time-value
-data. Trim, split, move, ripple, link/unlink, undo/redo, and time mapping are
-not implemented in the domain yet and deliberately have no placeholder service
-methods.
+data. Basic clip add, remove, move, and trim editing and undo/redo are
+implemented by `EditOperations` and `UndoHistory` in the application layer, not
+by `TimelineService`. `EditOperations` borrows `ProjectSession`, copies the
+active document, applies one `project::edit` operation, and publishes through
+`replaceProject()`. `UndoHistory` stores reversible operations and replays them
+through a caller-supplied `EditOperations`. Split, ripple, link/unlink,
+multi-clip transactions, and time mapping are not implemented and deliberately
+have no placeholder service methods. See [Module interfaces](MODULE_INTERFACES.md)
+and [ADR 0002](../decisions/0002-timeline-edit-command-undo-boundaries.md).
 
 ## 6. Errors and propagation
 
@@ -513,10 +519,11 @@ strategy.
   delegate to services using the pattern in section 8. The command context does
   not yet declare project/media/timeline roots; add them when those models
   become active in the application.
-- Timeline coordination is limited to adding and removing empty sequences
-  because those are the operations the domain implements. Editing operations,
-  markers/clips workflows, undo/redo, and time mapping belong in future domain
-  and service work rather than placeholder APIs.
+- Timeline coordination is limited to adding and removing empty sequences.
+  Basic clip add/remove/move/trim and bounded undo/redo exist separately in
+  `EditOperations` and `UndoHistory`, without registered commands or UI yet.
+  Split, ripple, link/unlink, multi-clip transactions, and time mapping belong
+  in future domain and service work rather than placeholder APIs.
 - Media import prepares one local file at a time. Batch import, UI progress
   reporting, relinking, and background commit orchestration should be designed
   when those workflows exist; any async result must still return to the owning

@@ -2,6 +2,9 @@
 
 - [Architecture overview](architecture/overview.md) — how the planned modules fit together.
 - [Project structure](architecture/PROJECT_STRUCTURE.md) — directory layout, module boundaries, conventions, and dependency direction.
+- [Module interfaces](architecture/MODULE_INTERFACES.md) — current module contracts, ownership, threading, errors, and deferred interfaces.
+- [Module dependencies](architecture/MODULE_DEPENDENCIES.md) — current target graph, allowed and forbidden dependency directions, and architecture checks.
+- [Module communication](architecture/MODULE_COMMUNICATION.md) — synchronous editing flows, persistence/settings boundaries, media probing async flow, and threading rules.
 - [Application services](architecture/APPLICATION_SERVICES.md) — project lifecycle sessions, unsaved-change protection, transactional project replacement, two-phase media import and probing coordination, sequence-level timeline operations, service ownership and lifetimes, errors, command integration, background operations, and testing strategy.
 - [Command system](architecture/COMMAND_SYSTEM.md) — Qt-independent command IDs, metadata, registry, contexts, availability, structured errors, platform-aware shortcuts, Qt action integration, undo boundary, and guidance for adding commands.
 - [Logging system](architecture/LOGGING_SYSTEM.md) — the core logger: levels, formatting, configuration, rotation, thread safety, and Qt forwarding.

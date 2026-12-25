@@ -204,9 +204,10 @@ The implemented order is:
 
 No startup step is invented for a subsystem that does not exist. Real
 project-session, probing, media-import, and sequence-level timeline services
-are now initialized by the application services stage; audio/effects services,
-media decoding, and timeline editing do not exist yet, so they are absent from
-the sequence. They are added when they have real initialization work.
+are now initialized by the application services stage; audio/effects services
+and media decoding do not exist yet, and the basic clip edit/undo services have
+no startup initialization or UI commands yet, so they are absent from the
+sequence. They are added when they have real initialization work.
 
 ## 5. Initialization ownership
 

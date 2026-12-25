@@ -5,6 +5,7 @@
 # clock, network, or GPU is involved.
 
 add_executable(keymist_project_tests
+    edit_operations_test.cpp
     project_types_test.cpp
     project_metadata_test.cpp
     media_model_test.cpp

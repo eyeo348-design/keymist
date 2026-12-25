@@ -113,6 +113,13 @@ public:
 
     [[nodiscard]] core::errors::Result<void> addClip(Clip clip);
 
+    // Replaces an existing clip in place, preserving its vector position. The
+    // replacement must be valid and type-compatible with this track. Used by
+    // edit operations (move, trim) that change a clip's time values without
+    // changing its identity or position in the track's clip order.
+    [[nodiscard]] core::errors::Result<void>
+    replaceClip(const core::types::ClipId &clipId, Clip replacement);
+
     [[nodiscard]] core::errors::Result<void>
     removeClip(const core::types::ClipId &clipId);
 

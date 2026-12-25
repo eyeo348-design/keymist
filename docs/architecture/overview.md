@@ -16,7 +16,10 @@ the toolchain and target-graph architecture checks; the design will be refined
 through architecture decision records as modules are implemented.
 
 The physical directory layout, header conventions, and dependency rules are in
-[Project structure](PROJECT_STRUCTURE.md).
+[Project structure](PROJECT_STRUCTURE.md). The repository-wide boundary
+contracts are documented in [Module interfaces](MODULE_INTERFACES.md),
+[Module dependencies](MODULE_DEPENDENCIES.md), and
+[Module communication](MODULE_COMMUNICATION.md).
 
 ## Guiding principles
 
@@ -37,10 +40,10 @@ The physical directory layout, header conventions, and dependency rules are in
 | `src/commands` | Qt-independent command system: strongly typed IDs, metadata, contexts, dynamic availability, structured execution errors, registry, structured shortcuts, overrides, and canonical shortcut text. It has no Qt dependency and is adapted to Qt actions only in `src/ui`. See [Command system](COMMAND_SYSTEM.md). |
 | `src/core` | Shared foundations. The thread-safe logging system, centralized error handling, Qt-independent core value types, the RFC 9562 UUID system, the exact timebase system, and the frame-rate/video-standards system are implemented. Core stays independent of Qt; application preferences live in `src/app`, not here. See [Logging system](LOGGING_SYSTEM.md), [Error handling](ERROR_HANDLING.md), [Core types](CORE_TYPES.md), [UUID system](UUID_SYSTEM.md), [Timebase system](TIMEBASE_SYSTEM.md), and [Frame rate and video standards](FRAME_RATE_AND_VIDEO_STANDARDS.md). |
 | `src/media` | Qt-independent media source and technical metadata model: stable source identity, availability, metadata status, formats, codecs, streams, video/audio/image metadata, and validation. A Qt-free probing service inspects container and stream headers through an optional external `ffprobe` executable and normalizes the result. It does not decode, play, render, or serialize. See [Media data model](MEDIA_DATA_MODEL.md) and [Media probing](MEDIA_PROBING.md). |
-| `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, and validation. Qt-free and filesystem-free. Project media assets reference `keymist_media` sources by identity. See [Project data model](PROJECT_DATA_MODEL.md) and [Timeline data model](TIMELINE_DATA_MODEL.md). |
+| `src/project` | In-memory project domain model: identity, metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, validation, and the `project::edit` clip edit operations (`addClip`, `removeClip`, `moveClip`, `trimClip`) returning reversible operations. Qt-free and filesystem-free. Project media assets reference `keymist_media` sources by identity. See [Project data model](PROJECT_DATA_MODEL.md) and [Timeline data model](TIMELINE_DATA_MODEL.md). |
 | `src/project_io` | Project-file persistence: strict JSON schema, deterministic writer, transactional loader, version checks, resource limits, media path resolution, and atomic save. Constructs and validates `keymist_project` values and never touches media. See [Project serialization](PROJECT_SERIALIZATION.md). |
-| `src/application` | Qt-independent application layer: one active `ProjectSession` with project create/open/save/save-as/close, unsaved-change protection, and transactional replacement; two-phase media import over the probe service; sequence add/remove timeline coordination; explicit dependency-owned `ApplicationServices` composition; and the settings contract (`ApplicationSettingsGateway`, `ApplicationSettingsValues`) with the editable `SettingsDraft` workflow. It owns no domain model, JSON, media decoding, process execution, or Qt code. See [Application services](APPLICATION_SERVICES.md) and [Application configuration](APPLICATION_CONFIGURATION.md). |
-| `src/timeline` | Reserved for future timeline editing operations, undo/redo, and time mapping layered on the project-owned timeline data. No separate timeline data model is introduced here. |
+| `src/application` | Qt-independent application layer: one active `ProjectSession` with project create/open/save/save-as/close, unsaved-change protection, and transactional replacement; two-phase media import over the probe service; sequence add/remove timeline coordination; session-bound `EditOperations` and bounded `UndoHistory` for clip editing; explicit dependency-owned `ApplicationServices` composition; and the settings contract (`ApplicationSettingsGateway`, `ApplicationSettingsValues`) with the editable `SettingsDraft` workflow. It owns no domain model, JSON, media decoding, process execution, or Qt code. See [Application services](APPLICATION_SERVICES.md), [Application configuration](APPLICATION_CONFIGURATION.md), and [Module interfaces](MODULE_INTERFACES.md). |
+| `src/timeline` | Reserved for future timeline time mapping and evaluation layered on the project-owned timeline data. Basic clip edit operations and undo/redo already live in `keymist_project::edit` and `keymist_application` (see [ADR 0002](../decisions/0002-timeline-edit-command-undo-boundaries.md)); no separate timeline data model is introduced here. |
 | `src/effects` | Effect definitions, parameters, and processing graph. |
 | `src/audio` | Audio mixing, sample conversion, and monitoring. |
 | `src/ui` | Qt Widgets presentation layer and future Qt item-model adapters; currently the `keymist_ui` main window, the registry-backed `CommandAction` adapter, and the application settings dialog. Widgets present state, receive input, translate actions into commands or Qt-free application contracts, and display results/errors. `SettingsDialog` depends on `ApplicationSettingsGateway` and `SettingsDraft`, never on `QSettings` or the concrete configuration adapter; `keymist_ui` does not link `keymist_configuration`. Actions derive metadata, shortcuts, availability, and check state from the command registry and only dispatch through it. See [Application settings UI](APPLICATION_SETTINGS_UI.md) and [Command system](COMMAND_SYSTEM.md). |
@@ -89,8 +92,12 @@ core          -> C++ standard library only
   [Application services](APPLICATION_SERVICES.md) and
   [Application configuration](APPLICATION_CONFIGURATION.md).
 - Timeline placement, tracks, clips, markers, link groups, gaps, and duration are
-  owned by `project`. A future `timeline` module will hold editing operations and
-  depend on `project`; it will not create a second sequence/track/clip model.
+  owned by `project`; basic reversible clip edits (`addClip`, `removeClip`,
+  `moveClip`, `trimClip`) also live there in `project::edit`, while
+  session-bound execution and undo/redo history live in `application`. A future
+  `timeline` module, if introduced, would hold time mapping and evaluation over
+  the same project model; it will not create a second sequence/track/clip model.
+  See [ADR 0002](../decisions/0002-timeline-edit-command-undo-boundaries.md).
 - `timeline`, `effects`, and `audio` operate on data models, not widgets.
 - `commands` is Qt-independent and depends only on `core`. It owns command
   identity, metadata, contexts, availability, execution validation, and

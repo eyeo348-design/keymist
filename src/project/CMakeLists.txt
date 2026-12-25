@@ -19,6 +19,7 @@ add_library(keymist_project STATIC
     include/keymist/project/ProjectValidation.h
     include/keymist/project/Sequence.h
     include/keymist/project/Track.h
+    include/keymist/project/edit/EditOperations.h
     src/Clip.cpp
     src/Marker.cpp
     src/MediaAsset.cpp
@@ -32,6 +33,7 @@ add_library(keymist_project STATIC
     src/ProjectValidation.cpp
     src/Sequence.cpp
     src/Track.cpp
+    src/edit/EditOperations.cpp
 )
 
 target_include_directories(keymist_project PUBLIC

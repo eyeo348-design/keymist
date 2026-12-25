@@ -10,16 +10,20 @@
 add_library(keymist_application STATIC
     include/keymist/application/ApplicationServices.h
     include/keymist/application/ApplicationSettings.h
+    include/keymist/application/EditOperationService.h
     include/keymist/application/MediaImportService.h
     include/keymist/application/ProjectSession.h
     include/keymist/application/SettingsDraft.h
     include/keymist/application/TimelineService.h
+    include/keymist/application/UndoHistory.h
     src/ApplicationError.h
     src/ApplicationServices.cpp
+    src/EditOperationService.cpp
     src/MediaImportService.cpp
     src/ProjectSession.cpp
     src/SettingsDraft.cpp
     src/TimelineService.cpp
+    src/UndoHistory.cpp
 )
 
 target_include_directories(keymist_application PUBLIC

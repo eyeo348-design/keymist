@@ -12,14 +12,18 @@ frame-rate/video-standards foundations, the in-memory `keymist_project` domain
 model with its timeline data model, the `keymist_project_io` JSON project-file
 library, the `keymist_media` metadata and probing model, the Qt-independent
 application services layer (`keymist_application`), and the toolchain
-check. The remaining module
-directories are reserved boundaries, not empty libraries. Media decoding and
-timeline editing are still future work.
+check. Basic reversible clip editing operations live in `project::edit`, with
+session-bound execution and undo/redo history in `keymist_application`. The
+remaining module directories are reserved boundaries, not empty libraries.
+Media decoding, playback, rendering, and export are still future work.
 Nested `include/` and `src/` directories are created when a module receives its
 first real implementation file.
 
 For the high-level module design, see
-[Architecture overview](overview.md). For build commands, see
+[Architecture overview](overview.md). For the cross-module contracts, see
+[Module interfaces](MODULE_INTERFACES.md),
+[Module dependencies](MODULE_DEPENDENCIES.md), and
+[Module communication](MODULE_COMMUNICATION.md). For build commands, see
 [Building from source](../development/building.md) and the
 [CMake build system](../development/CMAKE_SETUP.md).
 
@@ -445,10 +449,10 @@ convention.
 | `src/core/` | Shared foundations: common types, time and duration abstractions, errors, the logging system, and utilities. |
 | `src/commands/` | Qt-independent command system: strongly typed command IDs, metadata, contexts, dynamic availability, structured errors, registry, structured shortcuts, overrides, and canonical shortcut text. Adapted to Qt actions only in `src/ui`. |
 | `src/media/` | Media metadata, file identification, importing, source abstractions, and future FFmpeg integration. |
-| `src/project/` | In-memory project domain model: metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, and validation. Serialization, loading, saving, import, and relinking are outside this target. |
+| `src/project/` | In-memory project domain model: metadata, settings, sequences, tracks, clips, timeline placement, markers, link groups, media assets, bins, validation, and basic reversible clip edit operations in `project::edit`. Serialization, loading, saving, import, and relinking are outside this target. |
 | `src/project_io/` | Project-file format and filesystem access: strict JSON reader/writer, schema, version checks, media path resolution, transactional load, and atomic save. Depends on `project`, `media`, and `core`; never probes or opens media. |
-| `src/application/` | Qt-independent application layer: active `ProjectSession`, project lifecycle and unsaved-change protection, transactional project replacement, two-phase media import and probing coordination, sequence-level timeline operations, explicit `ApplicationServices` composition, and the Qt-free application settings contract and editable draft. Owns no domain model, JSON, media decoding, or Qt code. |
-| `src/timeline/` | Reserved for future timeline editing operations, undo/redo, and time mapping layered on the project-owned timeline data. |
+| `src/application/` | Qt-independent application layer: active `ProjectSession`, project lifecycle and unsaved-change protection, transactional project replacement, two-phase media import and probing coordination, sequence-level timeline operations, session-bound `EditOperations` and bounded `UndoHistory`, explicit `ApplicationServices` composition, and the Qt-free application settings contract and editable draft. Owns no domain model, JSON, media decoding, or Qt code. |
+| `src/timeline/` | Reserved for future time mapping and timeline evaluation layered on the project-owned timeline data. Basic clip edits and undo/redo already live in `keymist_project::edit` and `keymist_application`. |
 | `src/audio/` | Audio sources, playback, routing, and processing interfaces. |
 | `src/effects/` | Effect definitions, parameters, processing interfaces, and future effect implementations. |
 | `resources/` | Static application resources: icons, images, fonts, themes, translations, and the Qt resource file. |

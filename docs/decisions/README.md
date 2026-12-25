@@ -7,6 +7,7 @@ later changes are recorded in a new record that supersedes the old one.
 | Number | Title | Status |
 | --- | --- | --- |
 | [0001](0001-repository-foundation.md) | Repository foundation | Accepted |
+| [0002](0002-timeline-edit-command-undo-boundaries.md) | Timeline edit, command, and undo boundaries | Accepted |
 
 ## Adding a record
 

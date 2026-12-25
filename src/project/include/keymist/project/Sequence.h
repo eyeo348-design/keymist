@@ -66,6 +66,11 @@ public:
         return tracks_;
     }
 
+    [[nodiscard]] std::vector<Track> &tracks() noexcept
+    {
+        return tracks_;
+    }
+
     [[nodiscard]] const std::vector<Marker> &markers() const noexcept
     {
         return markers_;

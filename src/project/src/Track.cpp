@@ -204,6 +204,41 @@ core::errors::Result<void> Track::addClip(Clip clip)
 }
 
 core::errors::Result<void>
+Track::replaceClip(const core::types::ClipId &clipId, Clip replacement)
+{
+    if (!replacement.isValid())
+    {
+        return core::errors::Result<void>::failure(
+            detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                                 "Invalid clip",
+                                 "replacement clip must be valid"));
+    }
+
+    if (!isClipTypeCompatibleWith(replacement.type(), type_))
+    {
+        return core::errors::Result<void>::failure(
+            detail::projectError(
+                core::errors::ErrorCode::InvalidArgument,
+                "Incompatible clip",
+                "clip type must match the track type"));
+    }
+
+    for (auto iterator = clips_.begin(); iterator != clips_.end(); ++iterator)
+    {
+        if (iterator->id() == clipId)
+        {
+            *iterator = std::move(replacement);
+            return core::errors::Result<void>::success();
+        }
+    }
+
+    return core::errors::Result<void>::failure(
+        detail::projectError(core::errors::ErrorCode::InvalidArgument,
+                             "Unknown clip",
+                             "no clip with this identity exists on the track"));
+}
+
+core::errors::Result<void>
 Track::removeClip(const core::types::ClipId &clipId)
 {
     for (auto iterator = clips_.begin(); iterator != clips_.end(); ++iterator)

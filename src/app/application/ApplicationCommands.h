@@ -4,6 +4,7 @@
 #include "keymist/commands/CommandRegistry.h"
 #include "keymist/core/errors/Result.h"
 
+#include <filesystem>
 #include <string_view>
 
 namespace keymist::app::commands
@@ -24,6 +25,8 @@ namespace keymist::app::commands
 [[nodiscard]] const ::keymist::commands::CommandId &closeProjectCommandId();
 
 [[nodiscard]] const ::keymist::commands::CommandId &importMediaCommandId();
+
+[[nodiscard]] const ::keymist::commands::CommandId &welcomeCommandId();
 
 [[nodiscard]] const ::keymist::commands::CommandId &undoCommandId();
 [[nodiscard]] const ::keymist::commands::CommandId &redoCommandId();
@@ -85,6 +88,22 @@ public:
     // Imports media into the active project. Opens the import dialog when a
     // main window is available; otherwise reports unavailable.
     [[nodiscard]] virtual core::errors::Result<void> importMedia();
+
+    // Creates a new project and makes it the active project. Shows any project
+    // name/location dialog the host requires. Reports success when the project
+    // has been created and made active.
+    [[nodiscard]] virtual core::errors::Result<void> newProject();
+
+    // Opens the project at the given path and makes it the active project.
+    // Reports failure when the file is missing, inaccessible, or not a valid
+    // Keymist project.
+    [[nodiscard]] virtual core::errors::Result<void>
+    openProject(const std::filesystem::path &path);
+
+    // Shows the welcome screen when no project is active. Reports
+    // ResourceUnavailable when a project is already open and the host does not
+    // support returning to the welcome screen while a project is active.
+    [[nodiscard]] virtual core::errors::Result<void> showWelcome();
 };
 
 // Registers the complete Keymist command set. Real handlers delegate to the

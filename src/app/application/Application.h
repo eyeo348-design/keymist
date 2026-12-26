@@ -7,6 +7,7 @@
 
 #include <QApplication>
 
+#include <filesystem>
 #include <memory>
 #include <string_view>
 
@@ -21,6 +22,7 @@ namespace keymist::ui
 {
 class Localization;
 class MainWindow;
+class WelcomeDialog;
 }
 
 namespace keymist::application
@@ -73,6 +75,10 @@ private:
     [[nodiscard]] core::errors::Result<void> resetWorkspace() override;
     [[nodiscard]] core::errors::Result<void> showAbout() override;
     [[nodiscard]] core::errors::Result<void> importMedia() override;
+    [[nodiscard]] core::errors::Result<void> newProject() override;
+    [[nodiscard]] core::errors::Result<void>
+    openProject(const std::filesystem::path &path) override;
+    [[nodiscard]] core::errors::Result<void> showWelcome() override;
 
     bool startUp();
 
@@ -103,6 +109,7 @@ private:
     std::unique_ptr<application::ApplicationServices> applicationServices_;
     std::unique_ptr<commands::CommandRegistry> commandRegistry_;
     std::unique_ptr<ui::MainWindow> mainWindow_;
+    std::unique_ptr<ui::WelcomeDialog> welcomeDialog_;
     std::unique_ptr<ui::Localization> localization_;
     bool loggingInitialized_ = false;
     bool preserveStoredWorkspaceLayout_ = false;

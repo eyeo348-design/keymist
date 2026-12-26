@@ -15,11 +15,14 @@
 #include "keymist/ui/MediaImportDialog.h"
 #include "keymist/ui/SettingsDialog.h"
 #include "keymist/ui/Theme.h"
+#include "keymist/ui/WelcomeDialog.h"
 #include "keymist/ui/Workspace.h"
 #include "logging/QtLogAdapter.h"
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QString>
 #include <QtGlobal>
@@ -156,7 +159,26 @@ int Application::run()
         return static_cast<int>(ApplicationExitCode::StartupFailure);
     }
 
-    mainWindow_->show();
+    // When no project is active, show the welcome screen instead of the main
+    // window. If the welcome screen is dismissed without creating or opening
+    // a project, exit the application.
+    if (applicationServices_ &&
+        !applicationServices_->projectSession().hasProject())
+    {
+        const auto welcomeResult = showWelcome();
+
+        // showWelcome() may return an error or result in exit; in either case
+        // there is nothing to show, so terminate the event loop.
+        if (!welcomeResult ||
+            !applicationServices_->projectSession().hasProject())
+        {
+            return static_cast<int>(ApplicationExitCode::Success);
+        }
+    }
+    else
+    {
+        mainWindow_->show();
+    }
 
     const int eventLoopExitCode = exec();
 
@@ -849,6 +871,227 @@ core::errors::Result<void> Application::importMedia()
     // Refresh the UI to reflect any newly imported media.
     mainWindow_->refreshAllCommands();
 
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::newProject()
+{
+    if (!applicationServices_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Application services are not available")
+            .withModule("application")
+            .withContext("while creating a new project");
+    }
+
+    auto &session = applicationServices_->projectSession();
+
+    // When a project is already open, prompt to save/discard/cancel through
+    // the existing session workflow. createNew() already protects against
+    // discarding unsaved changes unless explicitly requested.
+    if (session.hasProject() && session.isModified())
+    {
+        const auto button = QMessageBox::question(
+            mainWindow_.get(), QObject::tr("Unsaved Changes"),
+            QObject::tr("The current project has unsaved changes. Create a "
+                        "new project and discard unsaved changes?"),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+
+        if (button == QMessageBox::Cancel)
+        {
+            return core::errors::Result<void>::failure(
+                core::errors::makeError(
+                    core::errors::ErrorCode::OperationCancelled,
+                    "New project cancelled by user")
+                    .withModule("application")
+                    .withContext("while creating a new project"));
+        }
+
+        if (button == QMessageBox::Save)
+        {
+            const auto saved = session.save();
+            if (!saved)
+            {
+                return saved;
+            }
+        }
+    }
+
+    // Prompt for a project name using a simple dialog.
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        mainWindow_.get(), QObject::tr("New Project"),
+        QObject::tr("Project name:"), QLineEdit::Normal,
+        QObject::tr("Untitled Project"), &ok);
+
+    if (!ok || name.isEmpty())
+    {
+        return core::errors::Result<void>::failure(
+            core::errors::makeError(
+                core::errors::ErrorCode::OperationCancelled,
+                "New project cancelled by user")
+                .withModule("application")
+                .withContext("while creating a new project"));
+    }
+
+    const auto created =
+        session.createNew(toStdString(name), false, "Media");
+
+    if (!created)
+    {
+        return created;
+    }
+
+    // Show the main window now that a project is active.
+    if (mainWindow_)
+    {
+        mainWindow_->setProjectDisplay(
+            QString::fromStdString(session.project()->metadata().name()),
+            session.isModified());
+        mainWindow_->show();
+    }
+
+    // Register the new project as recent once it has a file path (after save).
+    // For now, the unsaved project is active and will be registered on save.
+
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void>
+Application::openProject(const std::filesystem::path &path)
+{
+    if (!applicationServices_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Application services are not available")
+            .withModule("application")
+            .withContext("while opening a project");
+    }
+
+    auto &session = applicationServices_->projectSession();
+
+    // When no path is supplied (menu invocation), show a file picker.
+    std::filesystem::path projectPath = path;
+    if (projectPath.empty())
+    {
+        const QString file = QFileDialog::getOpenFileName(
+            mainWindow_.get(), QObject::tr("Open Keymist Project"), {},
+            QObject::tr("Keymist Projects (*.keymist);;All Files (*)"));
+
+        if (file.isEmpty())
+        {
+            return core::errors::Result<void>::failure(
+                core::errors::makeError(
+                    core::errors::ErrorCode::OperationCancelled,
+                    "Open project cancelled by user")
+                    .withModule("application")
+                    .withContext("while opening a project"));
+        }
+
+        projectPath = std::filesystem::path(toStdString(file));
+    }
+
+    // Protect against discarding unsaved changes.
+    if (session.hasProject() && session.isModified())
+    {
+        const auto button = QMessageBox::question(
+            mainWindow_.get(), QObject::tr("Unsaved Changes"),
+            QObject::tr("The current project has unsaved changes. Open "
+                        "another project and discard unsaved changes?"),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+
+        if (button == QMessageBox::Cancel)
+        {
+            return core::errors::Result<void>::failure(
+                core::errors::makeError(
+                    core::errors::ErrorCode::OperationCancelled,
+                    "Open project cancelled by user")
+                    .withModule("application")
+                    .withContext("while opening a project"));
+        }
+
+        if (button == QMessageBox::Save)
+        {
+            const auto saved = session.save();
+            if (!saved)
+            {
+                return saved;
+            }
+        }
+    }
+
+    const auto opened = session.open(projectPath);
+
+    if (!opened)
+    {
+        QMessageBox::warning(
+            mainWindow_.get(), QObject::tr("Open Project"),
+            QObject::tr("Could not open the project: %1")
+                .arg(toQString(opened.error().format())));
+        return opened;
+    }
+
+    // Register as recent.
+    if (applicationServices_ && configuration_)
+    {
+        configuration_->addRecentProject(projectPath);
+    }
+
+    // Show the main window with the project loaded.
+    if (mainWindow_)
+    {
+        mainWindow_->setProjectDisplay(
+            QString::fromStdString(session.project()->metadata().name()),
+            session.isModified());
+        mainWindow_->show();
+    }
+
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::showWelcome()
+{
+    if (applicationServices_ && applicationServices_->projectSession().
+        hasProject())
+    {
+        return core::errors::Result<void>::failure(
+            core::errors::makeError(
+                core::errors::ErrorCode::ResourceUnavailable,
+                "Cannot show welcome screen with an active project")
+                .withModule("application")
+                .withContext("while showing welcome screen"));
+    }
+
+    if (!mainWindow_)
+    {
+        return core::errors::Result<void>::failure(
+            core::errors::makeError(
+                core::errors::ErrorCode::ResourceUnavailable,
+                "Main window is not available")
+                .withModule("application")
+                .withContext("while showing welcome screen"));
+    }
+
+    welcomeDialog_ = std::make_unique<ui::WelcomeDialog>(
+        applicationServices_->projectSession(), *this,
+        *configuration_, mainWindow_.get());
+
+    const auto resultCode = welcomeDialog_->exec();
+
+    const auto result = welcomeDialog_->result();
+    welcomeDialog_.reset();
+
+    if (resultCode == QDialog::Rejected &&
+        result.action == WelcomeDialogResult::Action::Exit)
+    {
+        return exitApplication();
+    }
+
+    // When a project was created or opened, the session now has a project and
+    // the main window has been shown by the create/open handlers. The welcome
+    // dialog has already been dismissed.
     return core::errors::Result<void>::success();
 }
 

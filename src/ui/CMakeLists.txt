@@ -22,6 +22,7 @@ add_library(keymist_ui STATIC
     include/keymist/ui/MediaImportDialog.h
     include/keymist/ui/SettingsDialog.h
     include/keymist/ui/Theme.h
+    include/keymist/ui/WelcomeDialog.h
     include/keymist/ui/Workspace.h
     src/CommandAction.cpp
     src/Icons.cpp
@@ -30,6 +31,7 @@ add_library(keymist_ui STATIC
     src/MediaImportDialog.cpp
     src/SettingsDialog.cpp
     src/Theme.cpp
+    src/WelcomeDialog.cpp
     src/Workspace.cpp
 )
 

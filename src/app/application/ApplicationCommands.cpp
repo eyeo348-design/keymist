@@ -152,6 +152,47 @@ core::errors::Result<void> ApplicationCommandHost::showAbout()
             .withModule("application"));
 }
 
+core::errors::Result<void> ApplicationCommandHost::newProject()
+{
+    return core::errors::Result<void>::failure(
+        core::errors::makeError(
+            core::errors::ErrorCode::ResourceUnavailable,
+            core::errors::ErrorCategory::Core,
+            std::string(kPlaceholderReason))
+            .withModule("application"));
+}
+
+core::errors::Result<void> ApplicationCommandHost::openProject(
+    const std::filesystem::path &)
+{
+    return core::errors::Result<void>::failure(
+        core::errors::makeError(
+            core::errors::ErrorCode::ResourceUnavailable,
+            core::errors::ErrorCategory::Core,
+            std::string(kPlaceholderReason))
+            .withModule("application"));
+}
+
+core::errors::Result<void> ApplicationCommandHost::showWelcome()
+{
+    return core::errors::Result<void>::failure(
+        core::errors::makeError(
+            core::errors::ErrorCode::ResourceUnavailable,
+            core::errors::ErrorCategory::Core,
+            std::string(kPlaceholderReason))
+            .withModule("application"));
+}
+
+core::errors::Result<void> ApplicationCommandHost::importMedia()
+{
+    return core::errors::Result<void>::failure(
+        core::errors::makeError(
+            core::errors::ErrorCode::ResourceUnavailable,
+            core::errors::ErrorCategory::Core,
+            std::string(kPlaceholderReason))
+            .withModule("application"));
+}
+
 const command_system::CommandId &openSettingsCommandId()
 {
     static const command_system::CommandId id =
@@ -215,6 +256,13 @@ const command_system::CommandId &importMediaCommandId()
 {
     static const command_system::CommandId id =
         parseBuiltInId("media.import");
+    return id;
+}
+
+const command_system::CommandId &welcomeCommandId()
+{
+    static const command_system::CommandId id =
+        parseBuiltInId("application.welcome");
     return id;
 }
 
@@ -472,6 +520,69 @@ registerApplicationCommands(command_system::CommandRegistry &registry,
         return importMediaRegistered;
     }
 
+    command_system::CommandDefinition newProject{
+        makeMetadata(newProjectCommandId(), "New Project",
+                     "Create a new Keymist project.",
+                     command_system::Shortcut{
+                         command_system::Key::N,
+                         command_system::KeyModifier::Control},
+                     "new-project"),
+        [&host](const command_system::CommandContext &) {
+            return command_system::CommandAvailability::available();
+        },
+        [&host]() { return host.newProject(); },
+    };
+
+    const auto newProjectRegistered =
+        registry.registerCommand(std::move(newProject));
+
+    if (!newProjectRegistered)
+    {
+        return newProjectRegistered;
+    }
+
+    command_system::CommandDefinition openProject{
+        makeMetadata(openProjectCommandId(), "Open Project…",
+                     "Open an existing Keymist project.",
+                     command_system::Shortcut{
+                         command_system::Key::O,
+                         command_system::KeyModifier::Control},
+                     "open-project"),
+        [&host](const command_system::CommandContext &) {
+            return command_system::CommandAvailability::available();
+        },
+        [&host]() {
+            // When invoked from the menu without a specific path, the host
+            // (Application) opens a file picker to select a project file.
+            return host.openProject({});
+        },
+    };
+
+    const auto openProjectRegistered =
+        registry.registerCommand(std::move(openProject));
+
+    if (!openProjectRegistered)
+    {
+        return openProjectRegistered;
+    }
+
+    command_system::CommandDefinition welcome{
+        makeMetadata(welcomeCommandId(), "Welcome Screen",
+                     "Show the Keymist welcome screen."),
+        [&host](const command_system::CommandContext &) {
+            return command_system::CommandAvailability::available();
+        },
+        [&host]() { return host.showWelcome(); },
+    };
+
+    const auto welcomeRegistered =
+        registry.registerCommand(std::move(welcome));
+
+    if (!welcomeRegistered)
+    {
+        return welcomeRegistered;
+    }
+
     command_system::CommandDefinition resetWorkspace{
         makeMetadata(resetWorkspaceCommandId(), "Reset Workspace",
                      "Restore the default panel arrangement and reopen closed "
@@ -561,14 +672,6 @@ registerApplicationCommands(command_system::CommandRegistry &registry,
     };
 
     const PlaceholderRegistration placeholders[] = {
-        {&newProjectCommandId(), "New Project",
-         "Create a new Keymist project.",
-         controlKey(command_system::Key::N), "new-project",
-         std::string(kPlaceholderReason)},
-        {&openProjectCommandId(), "Open Project",
-         "Open an existing Keymist project.",
-         controlKey(command_system::Key::O), "open-project",
-         std::string(kPlaceholderReason)},
         {&saveProjectCommandId(), "Save", "Save the current project.",
          controlKey(command_system::Key::S), "save",
          std::string(kPlaceholderReason)},

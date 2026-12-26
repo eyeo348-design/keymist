@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -39,6 +40,7 @@ using keymist::app::commands::pasteCommandId;
 using keymist::app::commands::playPauseCommandId;
 using keymist::app::commands::previousFrameCommandId;
 using keymist::app::commands::projectSettingsCommandId;
+using keymist::app::commands::welcomeCommandId;
 using keymist::app::commands::propertiesPanelCommandId;
 using keymist::app::commands::redoCommandId;
 using keymist::app::commands::registerApplicationCommands;
@@ -90,16 +92,26 @@ public:
     int resetWorkspaceCalls = 0;
     int showAboutCalls = 0;
     int togglePanelCalls = 0;
+    int newProjectCalls = 0;
+    int openProjectCalls = 0;
+    int showWelcomeCalls = 0;
     bool throwFromOpenSettings = false;
     bool throwFromExit = false;
     bool throwFromToggle = false;
     bool throwFromResetWorkspace = false;
     bool throwFromAbout = false;
+    bool throwFromNewProject = false;
+    bool throwFromOpenProject = false;
+    bool throwFromShowWelcome = false;
     Result<void> openSettingsResult = Result<void>::success();
     Result<void> exitResult = Result<void>::success();
     Result<void> toggleResult = Result<void>::success();
     Result<void> resetWorkspaceResult = Result<void>::success();
     Result<void> aboutResult = Result<void>::success();
+    Result<void> newProjectResult = Result<void>::success();
+    Result<void> openProjectResult = Result<void>::success();
+    Result<void> showWelcomeResult = Result<void>::success();
+    std::filesystem::path lastOpenedProjectPath;
     std::map<std::string, bool, std::less<>> panelVisibility{
         {"media_library", true},
         {"properties", true},
@@ -200,6 +212,44 @@ public:
         return aboutResult;
     }
 
+    [[nodiscard]] Result<void> newProject() override
+    {
+        ++newProjectCalls;
+
+        if (throwFromNewProject)
+        {
+            throw std::runtime_error("new project host failed");
+        }
+
+        return newProjectResult;
+    }
+
+    [[nodiscard]] Result<void>
+    openProject(const std::filesystem::path &path) override
+    {
+        ++openProjectCalls;
+        lastOpenedProjectPath = path;
+
+        if (throwFromOpenProject)
+        {
+            throw std::runtime_error("open project host failed");
+        }
+
+        return openProjectResult;
+    }
+
+    [[nodiscard]] Result<void> showWelcome() override
+    {
+        ++showWelcomeCalls;
+
+        if (throwFromShowWelcome)
+        {
+            throw std::runtime_error("show welcome host failed");
+        }
+
+        return showWelcomeResult;
+    }
+
     void resetCounters() noexcept
     {
         openSettingsCalls = 0;
@@ -207,6 +257,10 @@ public:
         resetWorkspaceCalls = 0;
         showAboutCalls = 0;
         togglePanelCalls = 0;
+        newProjectCalls = 0;
+        openProjectCalls = 0;
+        showWelcomeCalls = 0;
+        lastOpenedProjectPath = std::filesystem::path();
     }
 };
 
@@ -239,10 +293,11 @@ TEST(ApplicationCommandsTests,
     EXPECT_EQ(exitCommandId().value(), "application.exit");
     EXPECT_EQ(aboutCommandId().value(), "help.about");
     EXPECT_EQ(resetWorkspaceCommandId().value(), "view.workspace.reset");
+    EXPECT_EQ(welcomeCommandId().value(), "application.welcome");
     EXPECT_TRUE(registry.contains(mediaLibraryPanelCommandId()));
     EXPECT_TRUE(registry.contains(propertiesPanelCommandId()));
     EXPECT_TRUE(registry.contains(timelinePanelCommandId()));
-    EXPECT_EQ(registry.commandIds().size(), std::size_t{35});
+    EXPECT_EQ(registry.commandIds().size(), std::size_t{37});
 }
 
 TEST(ApplicationCommandsTests, AssignsRequiredAndStandardShortcuts)
@@ -310,8 +365,6 @@ TEST(ApplicationCommandsTests,
     ASSERT_TRUE(registerApplicationCommands(registry, host));
 
     const std::vector<const CommandId *> placeholders{
-        &newProjectCommandId(),
-        &openProjectCommandId(),
         &saveProjectCommandId(),
         &saveProjectAsCommandId(),
         &projectSettingsCommandId(),
@@ -652,6 +705,114 @@ TEST(ApplicationCommandsTests, DuplicateRegistrationLeavesOriginalHandlersActive
     EXPECT_EQ(firstHost.exitCalls, 1);
     EXPECT_EQ(secondHost.openSettingsCalls, 0);
     EXPECT_EQ(secondHost.exitCalls, 0);
+}
+
+TEST(ApplicationCommandsTests, NewProjectCommandInvokesRealHostOperation)
+{
+    CommandRegistry registry;
+    FakeApplicationHost host;
+
+    ASSERT_TRUE(registerApplicationCommands(registry, host));
+
+    // newProject is available, not a placeholder.
+    const auto availability =
+        registry.availability(newProjectCommandId(),
+                              CommandContext::application());
+    ASSERT_TRUE(availability);
+    EXPECT_TRUE(availability.value().isAvailable);
+
+    const auto result =
+        registry.execute(newProjectCommandId(), CommandContext::application());
+    ASSERT_TRUE(result);
+    EXPECT_EQ(host.newProjectCalls, 1);
+}
+
+TEST(ApplicationCommandsTests, NewProjectCommandFailurePropagates)
+{
+    CommandRegistry registry;
+    FakeApplicationHost host;
+    host.newProjectResult = Result<void>::failure(
+        makeError(ErrorCode::ResourceUnavailable, "Cannot create project"));
+
+    ASSERT_TRUE(registerApplicationCommands(registry, host));
+
+    const auto result =
+        registry.execute(newProjectCommandId(), CommandContext::application());
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code(), ErrorCode::ResourceUnavailable);
+    EXPECT_EQ(host.newProjectCalls, 1);
+}
+
+TEST(ApplicationCommandsTests, OpenProjectCommandInvokesRealHostOperation)
+{
+    CommandRegistry registry;
+    FakeApplicationHost host;
+
+    ASSERT_TRUE(registerApplicationCommands(registry, host));
+
+    const auto availability =
+        registry.availability(openProjectCommandId(),
+                              CommandContext::application());
+    ASSERT_TRUE(availability);
+    EXPECT_TRUE(availability.value().isAvailable);
+
+    const auto result =
+        registry.execute(openProjectCommandId(), CommandContext::application());
+    ASSERT_TRUE(result);
+    EXPECT_EQ(host.openProjectCalls, 1);
+    // Menu invocation passes an empty path (file picker is shown by host).
+    EXPECT_TRUE(host.lastOpenedProjectPath.empty());
+}
+
+TEST(ApplicationCommandsTests, OpenProjectCommandFailurePropagates)
+{
+    CommandRegistry registry;
+    FakeApplicationHost host;
+    host.openProjectResult = Result<void>::failure(
+        makeError(ErrorCode::FileNotFound, "Project file not found"));
+
+    ASSERT_TRUE(registerApplicationCommands(registry, host));
+
+    const auto result =
+        registry.execute(openProjectCommandId(), CommandContext::application());
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code(), ErrorCode::FileNotFound);
+    EXPECT_EQ(host.openProjectCalls, 1);
+}
+
+TEST(ApplicationCommandsTests, WelcomeCommandInvokesRealHostOperation)
+{
+    CommandRegistry registry;
+    FakeApplicationHost host;
+
+    ASSERT_TRUE(registerApplicationCommands(registry, host));
+
+    const auto availability =
+        registry.availability(welcomeCommandId(),
+                              CommandContext::application());
+    ASSERT_TRUE(availability);
+    EXPECT_TRUE(availability.value().isAvailable);
+
+    const auto result =
+        registry.execute(welcomeCommandId(), CommandContext::application());
+    ASSERT_TRUE(result);
+    EXPECT_EQ(host.showWelcomeCalls, 1);
+}
+
+TEST(ApplicationCommandsTests, WelcomeCommandFailurePropagates)
+{
+    CommandRegistry registry;
+    FakeApplicationHost host;
+    host.showWelcomeResult = Result<void>::failure(
+        makeError(ErrorCode::ResourceUnavailable, "Project already open"));
+
+    ASSERT_TRUE(registerApplicationCommands(registry, host));
+
+    const auto result =
+        registry.execute(welcomeCommandId(), CommandContext::application());
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code(), ErrorCode::ResourceUnavailable);
+    EXPECT_EQ(host.showWelcomeCalls, 1);
 }
 
 } // namespace

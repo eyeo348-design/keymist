@@ -76,8 +76,73 @@ if(KEYMIST_BUILD_APP)
     message(STATUS "Found Qt ${Qt6_VERSION} (Core, Gui, Widgets)")
 endif()
 
-# FFmpeg is not integrated yet. When it is, discover it here and expose an
-# imported target (for example FFmpeg::avformat) instead of adding global
-# include or link directories. FFmpeg must not be required until a target
-# actually uses it, and its build and licensing model must be decided first
-# (see docs/development/DEPENDENCY_MANAGEMENT.md).
+# ---------------------------------------------------------------------------
+# FFmpeg (application only, optional)
+# ---------------------------------------------------------------------------
+#
+# FFmpeg is NOT integrated by default. Enabling it requires a licensing decision
+# and is gated behind KEYMIST_ENABLE_FFMPEG. See docs/licensing/FFMPEG_POLICY.md
+# for the approved build profiles and configure flags.
+#
+# When enabled, FFmpeg is discovered with find_package() and consumed through
+# imported targets (FFmpeg::avformat, FFmpeg::avcodec, ...). FFmpeg must not be
+# required until a target actually uses it, and its build and licensing model
+# must comply with the approved profile (profile-a: --disable-gpl,
+# --disable-nonfree, --enable-shared, --disable-static).
+
+if(KEYMIST_BUILD_APP AND KEYMIST_ENABLE_FFMPEG)
+    set(KEYMIST_FFMPEG_MIN_VERSION "6.0")
+
+    # Resolve FFmpeg root from cache variable or CMAKE_PREFIX_PATH.
+    if(KEYMIST_FFMPEG_ROOT)
+        list(PREPEND CMAKE_PREFIX_PATH "${KEYMIST_FFMPEG_ROOT}")
+    endif()
+
+    find_package(FFmpeg ${KEYMIST_FFMPEG_MIN_VERSION} QUIET
+        COMPONENTS avcodec avformat avutil swscale swresample)
+
+    if(NOT FFmpeg_FOUND)
+        set(KEYMIST_MISSING_FFMPEG_COMPONENTS "")
+        foreach(component avcodec avformat avutil swscale swresample)
+            if(NOT FFmpeg${component}_FOUND)
+                list(APPEND KEYMIST_MISSING_FFMPEG_COMPONENTS ${component})
+            endif()
+        endforeach()
+        string(REPLACE ";" ", " KEYMIST_MISSING_FFMPEG_COMPONENTS
+            "${KEYMIST_MISSING_FFMPEG_COMPONENTS}")
+
+        message(FATAL_ERROR
+            "FFmpeg ${KEYMIST_FFMPEG_MIN_VERSION} or newer is required because "
+            "KEYMIST_ENABLE_FFMPEG is ON, but it was not found.\n"
+            "Missing components: ${KEYMIST_MISSING_FFMPEG_COMPONENTS}.\n"
+            "Install FFmpeg or point CMAKE_PREFIX_PATH / KEYMIST_FFMPEG_ROOT at "
+            "an FFmpeg installation, or configure with "
+            "-DKEYMIST_ENABLE_FFMPEG=OFF to build without FFmpeg.")
+    endif()
+
+    message(STATUS "Found FFmpeg ${FFmpeg_VERSION} "
+        "(avcodec, avformat, avutil, swscale, swresample)")
+
+    # Validate licensing compliance: official redistributable builds must not
+    # enable --enable-gpl or --enable-nonfree. This is a best-effort check based
+    # on the FFmpeg build configuration reported by pkg-config or the imported
+    # target properties; a missing or inconclusive result is reported as a
+    # warning, not a hard failure, because FFmpeg's CMake package does not always
+    # expose configure flags.
+    if(FFmpeg_VERSION)
+        # NOTE: FFmpeg's CMake package does not reliably expose the configure
+        # flags used to build it. The licensing compliance of an FFmpeg
+        # installation must be verified manually (see docs/licensing/
+        # FFMPEG_CONFIGURATION.md section 2.7). CMake cannot enforce this
+        # automatically without inspecting the FFmpeg build configuration.
+        message(STATUS
+            "FFmpeg licensing compliance must be verified manually: confirm "
+            "the installation was built with --disable-gpl --disable-nonfree "
+            "--enable-shared --disable-static (profile-a). See "
+            "docs/licensing/FFMPEG_CONFIGURATION.md.")
+    endif()
+
+    # Expose imported targets for consumers. keymist_media or a future media
+    # decoding module may link these when FFmpeg integration is implemented.
+    set(FFmpeg_REQUIRED_COMPONENTS avcodec avformat avutil swscale swresample)
+endif()

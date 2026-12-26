@@ -33,6 +33,15 @@ option(KEYMIST_ENABLE_UBSAN
 option(KEYMIST_ENABLE_DEBUG_DIAGNOSTICS
     "Enable extra Debug-only diagnostics and frame pointers" OFF)
 
+# FFmpeg integration options. FFmpeg is not linked by default; enabling it is a
+# deliberate licensing and distribution decision. See docs/licensing/FFMPEG_POLICY.md.
+option(KEYMIST_ENABLE_FFMPEG
+    "Enable FFmpeg media backend integration (requires licensing review)" OFF)
+set(KEYMIST_FFMPEG_PROFILE "profile-a" CACHE STRING
+    "FFmpeg build profile: profile-a (official redistributable)")
+set(KEYMIST_FFMPEG_ROOT ""
+    CACHE PATH "Path to FFmpeg installation root (headers, libraries, binaries)")
+
 # ---------------------------------------------------------------------------
 # Language standard
 # ---------------------------------------------------------------------------

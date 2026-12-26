@@ -23,6 +23,8 @@ namespace keymist::app::commands
 [[nodiscard]] const ::keymist::commands::CommandId &projectSettingsCommandId();
 [[nodiscard]] const ::keymist::commands::CommandId &closeProjectCommandId();
 
+[[nodiscard]] const ::keymist::commands::CommandId &importMediaCommandId();
+
 [[nodiscard]] const ::keymist::commands::CommandId &undoCommandId();
 [[nodiscard]] const ::keymist::commands::CommandId &redoCommandId();
 [[nodiscard]] const ::keymist::commands::CommandId &cutCommandId();
@@ -79,6 +81,10 @@ public:
     toggleWorkspacePanel(std::string_view panelId);
     [[nodiscard]] virtual core::errors::Result<void> resetWorkspace();
     [[nodiscard]] virtual core::errors::Result<void> showAbout();
+
+    // Imports media into the active project. Opens the import dialog when a
+    // main window is available; otherwise reports unavailable.
+    [[nodiscard]] virtual core::errors::Result<void> importMedia();
 };
 
 // Registers the complete Keymist command set. Real handlers delegate to the

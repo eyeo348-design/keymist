@@ -12,6 +12,7 @@
 #include "keymist/ui/Icons.h"
 #include "keymist/ui/Localization.h"
 #include "keymist/ui/MainWindow.h"
+#include "keymist/ui/MediaImportDialog.h"
 #include "keymist/ui/SettingsDialog.h"
 #include "keymist/ui/Theme.h"
 #include "keymist/ui/Workspace.h"
@@ -489,6 +490,7 @@ core::errors::Result<void> Application::initializeMainWindow()
     // File menu.
     mainWindow_->addMenuCommand(MainMenu::File, appCommands::newProjectCommandId());
     mainWindow_->addMenuCommand(MainMenu::File, appCommands::openProjectCommandId());
+    mainWindow_->addMenuCommand(MainMenu::File, appCommands::importMediaCommandId());
     (void)mainWindow_->openRecentMenu();
     mainWindow_->addMenuCommand(MainMenu::File, appCommands::saveProjectCommandId());
     mainWindow_->addMenuCommand(MainMenu::File, appCommands::saveProjectAsCommandId());
@@ -805,6 +807,48 @@ core::errors::Result<void> Application::showAboutDialog()
                        QCoreApplication::translate("Commands",
                                                    "About Keymist"),
                        details);
+    return core::errors::Result<void>::success();
+}
+
+core::errors::Result<void> Application::importMedia()
+{
+    if (!mainWindow_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Cannot import media without an active main window")
+            .withModule("application")
+            .withContext("while importing media");
+    }
+
+    if (!applicationServices_)
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Application services are not available")
+            .withModule("application")
+            .withContext("while importing media");
+    }
+
+    if (!applicationServices_->projectSession().hasProject())
+    {
+        return core::errors::makeError(
+                   core::errors::ErrorCode::ResourceUnavailable,
+                   "Cannot import media without an active project")
+            .withModule("application")
+            .withContext("while importing media");
+    }
+
+    ui::MediaImportDialog dialog(
+        applicationServices_->projectSession(),
+        applicationServices_->mediaImport(),
+        mainWindow_.get());
+
+    dialog.exec();
+
+    // Refresh the UI to reflect any newly imported media.
+    mainWindow_->refreshAllCommands();
+
     return core::errors::Result<void>::success();
 }
 

@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace keymist::application
 {
@@ -57,6 +58,78 @@ struct ImportedMedia
 using PreparedMediaImportCallback =
     std::function<void(core::errors::Result<PreparedMediaImport>)>;
 
+// The outcome of importing one file within a batch. Exactly one of the status
+// categories below applies; only Imported carries media identities.
+enum class ImportFileResultKind : int
+{
+    // The file was imported successfully.
+    Imported = 0,
+    // The same source path was already present in the project's media catalog.
+    AlreadyImported = 1,
+    // The file exists but could not be probed as media (unsupported or
+    // corrupt).
+    Unsupported = 2,
+    // The file path is invalid or does not exist.
+    Invalid = 3,
+    // The file could not be read due to permissions.
+    PermissionDenied = 4,
+    // The probe backend itself failed or was unavailable.
+    ProbeFailed = 5,
+    // The batch was cancelled before this file was processed.
+    Cancelled = 6,
+};
+
+// The result of importing one file within a batch.
+struct ImportedFileResult
+{
+    std::filesystem::path path;
+    ImportFileResultKind kind = ImportFileResultKind::Invalid;
+    // Populated only when kind is Imported.
+    std::optional<core::types::MediaId> mediaId;
+    std::optional<core::types::MediaSourceId> sourceId;
+    // Populated when kind is not Imported; describes why the file was not
+    // imported.
+    std::optional<core::errors::Error> error;
+};
+
+// Policy for handling a source path that already exists in the project.
+enum class DuplicateHandling : int
+{
+    // Skip the duplicate and report AlreadyImported.
+    Skip = 0,
+    // Attempt to import anyway; commitImport() will reject duplicate identities.
+    Replace = 1,
+};
+
+// A request to import multiple local media files into the active project in one
+// batch. When binId is absent, the project's root media bin is used for every
+// file. Duplicate paths within the same request are collapsed before probing.
+struct MediaImportBatchRequest
+{
+    std::vector<std::filesystem::path> paths;
+    bool recursive = false;
+    DuplicateHandling duplicateHandling = DuplicateHandling::Skip;
+    std::optional<core::types::MediaBinId> binId;
+};
+
+// The aggregate result of a batch import. Individual file results describe
+// every file in the request; counts are derived from them.
+struct MediaImportBatchResult
+{
+    std::vector<ImportedFileResult> results;
+    std::size_t importedCount = 0;
+    std::size_t skippedCount = 0;
+    std::size_t failedCount = 0;
+    bool cancelled = false;
+};
+
+// Runs on a ProbeService worker thread. It receives the prepared result and
+// must not mutate ProjectSession, ProjectDocument, or the media catalog
+// directly. Post the value back to the owning thread and call commitImport()
+// there.
+using PreparedMediaImportCallback =
+    std::function<void(core::errors::Result<PreparedMediaImport>)>;
+
 // Coordinates media import across project state, probing, catalog, and library.
 //
 // The service owns no project or probe worker state. It borrows the session
@@ -78,6 +151,10 @@ using PreparedMediaImportCallback =
 // the probe opened and read it. A failed probe returns a structured error and
 // imports nothing. Partial metadata returned by a successful probe is retained
 // on the source as Partial and the import still succeeds.
+//
+// Batch import (importMediaBatch()) processes every path independently: a
+// single file failure does not invalidate other successful imports, and the
+// aggregate result reports each outcome separately.
 class MediaImportService final
 {
 public:
@@ -114,9 +191,23 @@ public:
     [[nodiscard]] core::errors::Result<ImportedMedia>
     commitImport(PreparedMediaImport prepared);
 
+    // Imports every path in the batch independently. Probe failures, missing
+    // files, unsupported media, and duplicates are reported per-file; one
+    // failure does not invalidate another file's success. Duplicate paths within
+    // the same request are collapsed before probing. Returns a structured error
+    // only when the batch cannot begin at all (for example no active project or
+    // empty path list).
+    [[nodiscard]] core::errors::Result<MediaImportBatchResult>
+    importMediaBatch(const MediaImportBatchRequest &request,
+                     const media::probe::ProbeOptions &options = {});
+
 private:
     ProjectSession &session_;
     media::probe::ProbeService &probeService_;
+
+    // Returns true when the given source path is already present in the
+    // project's media catalog (comparing against every source's current path).
+    bool sourcePathAlreadyImported(const std::filesystem::path &path) const;
 };
 
 } // namespace keymist::application

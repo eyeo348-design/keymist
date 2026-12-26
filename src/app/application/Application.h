@@ -72,6 +72,7 @@ private:
     toggleWorkspacePanel(std::string_view panelId) override;
     [[nodiscard]] core::errors::Result<void> resetWorkspace() override;
     [[nodiscard]] core::errors::Result<void> showAbout() override;
+    [[nodiscard]] core::errors::Result<void> importMedia() override;
 
     bool startUp();
 

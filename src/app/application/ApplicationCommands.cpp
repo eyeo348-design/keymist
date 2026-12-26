@@ -211,6 +211,13 @@ const command_system::CommandId &closeProjectCommandId()
     return id;
 }
 
+const command_system::CommandId &importMediaCommandId()
+{
+    static const command_system::CommandId id =
+        parseBuiltInId("media.import");
+    return id;
+}
+
 const command_system::CommandId &undoCommandId()
 {
     static const command_system::CommandId id = parseBuiltInId("edit.undo");
@@ -445,6 +452,24 @@ registerApplicationCommands(command_system::CommandRegistry &registry,
     if (!aboutRegistered)
     {
         return aboutRegistered;
+    }
+
+    command_system::CommandDefinition importMedia{
+        makeMetadata(importMediaCommandId(), "Import Media…",
+                     "Import media files into the current project.",
+                     std::nullopt, std::nullopt, false),
+        [&host](const command_system::CommandContext &) {
+            return command_system::CommandAvailability::available();
+        },
+        [&host]() { return host.importMedia(); },
+    };
+
+    const auto importMediaRegistered =
+        registry.registerCommand(std::move(importMedia));
+
+    if (!importMediaRegistered)
+    {
+        return importMediaRegistered;
     }
 
     command_system::CommandDefinition resetWorkspace{

@@ -3,12 +3,16 @@
 #include "ApplicationError.h"
 #include "keymist/application/ProjectSession.h"
 
+#include "keymist/core/errors/ErrorCode.h"
 #include "keymist/media/MediaLocation.h"
 #include "keymist/media/probe/ProbedMedia.h"
 #include "keymist/project/MediaAsset.h"
 #include "keymist/project/ProjectTypes.h"
 
+#include <algorithm>
+#include <chrono>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -464,6 +468,240 @@ MediaImportService::commitImport(PreparedMediaImport prepared)
     imported.binId = prepared.binId;
     imported.metadataStatus = metadataStatus;
     return core::errors::Result<ImportedMedia>::success(imported);
+}
+
+bool MediaImportService::sourcePathAlreadyImported(
+    const std::filesystem::path &path) const
+{
+    const project::ProjectDocument *project = session_.project();
+    if (project == nullptr)
+    {
+        return false;
+    }
+
+    std::error_code ec;
+    const std::filesystem::path absolute =
+        std::filesystem::absolute(path, ec);
+
+    const auto &sources = project->mediaCatalog().sources();
+    for (const media::MediaSource &source : sources)
+    {
+        const media::MediaLocation &location = source.location();
+        if (location.currentPath() == path ||
+            location.originalPath() == path ||
+            (ec == std::error_code{} && location.currentPath() == absolute) ||
+            (ec == std::error_code{} && location.originalPath() == absolute))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+core::errors::Result<MediaImportBatchResult>
+MediaImportService::importMediaBatch(
+    const MediaImportBatchRequest &request,
+    const media::probe::ProbeOptions &options)
+{
+    const project::ProjectDocument *project = session_.project();
+
+    if (project == nullptr)
+    {
+        return core::errors::Result<MediaImportBatchResult>::failure(
+            detail::applicationError(
+                core::errors::ErrorCode::ResourceUnavailable,
+                "No active project",
+                "media can only be imported while a project is open")
+                .withContext("preparing media batch import"));
+    }
+
+    if (request.paths.empty())
+    {
+        return core::errors::Result<MediaImportBatchResult>::failure(
+            detail::applicationError(
+                core::errors::ErrorCode::InvalidArgument,
+                "Invalid media import batch request",
+                "the batch contains no source paths")
+                .withContext("preparing media batch import"));
+    }
+
+    // Validate every path up front so obviously invalid entries are reported
+    // without probing. Duplicate paths within the request are collapsed.
+    std::vector<std::filesystem::path> uniquePaths;
+    uniquePaths.reserve(request.paths.size());
+
+    for (const std::filesystem::path &path : request.paths)
+    {
+        if (path.empty())
+        {
+            continue;
+        }
+
+        bool duplicate = false;
+        for (const std::filesystem::path &existing : uniquePaths)
+        {
+            if (existing == path)
+            {
+                duplicate = true;
+                break;
+            }
+        }
+
+        if (!duplicate)
+        {
+            uniquePaths.push_back(path);
+        }
+    }
+
+    if (uniquePaths.empty())
+    {
+        return core::errors::Result<MediaImportBatchResult>::failure(
+            detail::applicationError(
+                core::errors::ErrorCode::InvalidArgument,
+                "Invalid media import batch request",
+                "the batch contains no valid source paths")
+                .withContext("preparing media batch import"));
+    }
+
+    MediaImportBatchResult batchResult;
+    batchResult.results.reserve(uniquePaths.size());
+
+    for (const std::filesystem::path &path : uniquePaths)
+    {
+        // Honour cancellation between files.
+        if (options.timeout.count() == 0)
+        {
+            batchResult.cancelled = true;
+            break;
+        }
+
+        // Duplicate detection: skip source paths already in the catalog.
+        if (request.duplicateHandling == DuplicateHandling::Skip &&
+            sourcePathAlreadyImported(path))
+        {
+            ImportedFileResult result;
+            result.path = path;
+            result.kind = ImportFileResultKind::AlreadyImported;
+            batchResult.results.push_back(std::move(result));
+            ++batchResult.skippedCount;
+            continue;
+        }
+
+        // Validate that the path exists and is readable before probing.
+        std::error_code fileEc;
+        if (!std::filesystem::exists(path, fileEc) || fileEc)
+        {
+            ImportedFileResult result;
+            result.path = path;
+            result.kind = ImportFileResultKind::Invalid;
+            result.error = detail::applicationError(
+                core::errors::ErrorCode::FileNotFound,
+                "Media file not found",
+                "the source path does not exist: " + path.string())
+                .withContext("importing media batch");
+            batchResult.results.push_back(std::move(result));
+            ++batchResult.failedCount;
+            continue;
+        }
+
+        std::error_code permEc;
+        std::filesystem::file_status status =
+            std::filesystem::status(path, permEc);
+        if (permEc ||
+            (status.type() != std::filesystem::file_type::regular &&
+             status.type() != std::filesystem::file_type::symlink &&
+             status.type() != std::filesystem::file_type::unknown))
+        {
+            ImportedFileResult result;
+            result.path = path;
+            result.kind = ImportFileResultKind::Invalid;
+            result.error = detail::applicationError(
+                core::errors::ErrorCode::InvalidArgument,
+                "Not a regular file",
+                "the source path is not a regular file: " + path.string())
+                .withContext("importing media batch");
+            batchResult.results.push_back(std::move(result));
+            ++batchResult.failedCount;
+            continue;
+        }
+
+        ImportMediaRequest singleRequest;
+        singleRequest.path = path;
+        singleRequest.binId = request.binId;
+
+        auto prepared = prepareImport(singleRequest, options);
+
+        if (!prepared)
+        {
+            ImportedFileResult result;
+            result.path = path;
+
+            const core::errors::Error &err = prepared.error();
+            const core::errors::ErrorCode code = err.code();
+
+            if (code == core::errors::ErrorCode::FileNotFound)
+            {
+                result.kind = ImportFileResultKind::Invalid;
+            }
+            else if (code == core::errors::ErrorCode::FileAccessDenied)
+            {
+                result.kind = ImportFileResultKind::PermissionDenied;
+            }
+            else if (code == core::errors::ErrorCode::MediaProbeBackendFailure ||
+                     code == core::errors::ErrorCode::MediaProbeInvalidOutput ||
+                     code == core::errors::ErrorCode::MediaProbeMissingMetadata ||
+                     code == core::errors::ErrorCode::MediaProbeNoStreams)
+            {
+                result.kind = ImportFileResultKind::Unsupported;
+            }
+            else
+            {
+                result.kind = ImportFileResultKind::ProbeFailed;
+            }
+
+            result.error = err;
+            batchResult.results.push_back(std::move(result));
+            ++batchResult.failedCount;
+            continue;
+        }
+
+        auto committed = commitImport(std::move(prepared).value());
+
+        if (!committed)
+        {
+            ImportedFileResult result;
+            result.path = path;
+
+            const core::errors::Error &err = committed.error();
+            const core::errors::ErrorCode code = err.code();
+
+            if (code == core::errors::ErrorCode::DuplicateMediaSource)
+            {
+                result.kind = ImportFileResultKind::AlreadyImported;
+                ++batchResult.skippedCount;
+            }
+            else
+            {
+                result.kind = ImportFileResultKind::ProbeFailed;
+                result.error = err;
+                ++batchResult.failedCount;
+            }
+
+            batchResult.results.push_back(std::move(result));
+            continue;
+        }
+
+        ImportedFileResult result;
+        result.path = path;
+        result.kind = ImportFileResultKind::Imported;
+        result.mediaId = committed.value().mediaId;
+        result.sourceId = committed.value().sourceId;
+        batchResult.results.push_back(std::move(result));
+        ++batchResult.importedCount;
+    }
+
+    return core::errors::Result<MediaImportBatchResult>::success(
+        std::move(batchResult));
 }
 
 } // namespace keymist::application

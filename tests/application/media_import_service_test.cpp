@@ -699,5 +699,168 @@ TEST_F(MediaImportServiceTest, CommitRejectsPlanWhoseTargetBinWasRemoved)
     EXPECT_FALSE(session_->isModified());
 }
 
+TEST_F(MediaImportServiceTest, BatchImportsMultipleValidFiles)
+{
+    const std::filesystem::path path1 = makeMediaFile("clip1.mp4");
+    const std::filesystem::path path2 = makeMediaFile("clip2.mp4");
+    const std::filesystem::path path3 = makeMediaFile("clip3.mov");
+
+    ProbeService probeService(
+        std::make_unique<FakeProbeBackend>(std::string(kValidVideoJson)));
+    MediaImportService importService(*session_, probeService);
+
+    MediaImportBatchRequest request;
+    request.paths = {path1, path2, path3};
+
+    const auto result = importService.importMediaBatch(request);
+    ASSERT_TRUE(result) << result.error().format();
+
+    const MediaImportBatchResult &batch = result.value();
+    EXPECT_EQ(batch.importedCount, 3u);
+    EXPECT_EQ(batch.skippedCount, 0u);
+    EXPECT_EQ(batch.failedCount, 0u);
+    EXPECT_FALSE(batch.cancelled);
+    ASSERT_EQ(batch.results.size(), 3u);
+
+    for (const ImportedFileResult &fileResult : batch.results)
+    {
+        EXPECT_EQ(fileResult.kind, ImportFileResultKind::Imported);
+        ASSERT_TRUE(fileResult.mediaId.has_value());
+        ASSERT_TRUE(fileResult.sourceId.has_value());
+    }
+
+    // All three assets should be in the project.
+    const project::ProjectDocument *project = session_->project();
+    ASSERT_NE(project, nullptr);
+    EXPECT_EQ(project->mediaLibrary().assets().size(), 3u);
+    EXPECT_EQ(project->mediaCatalog().sources().size(), 3u);
+}
+
+TEST_F(MediaImportServiceTest, BatchReportsPartialSuccess)
+{
+    const std::filesystem::path validPath = makeMediaFile("good.mp4");
+    const std::filesystem::path missingPath =
+        directory_.path() / "does-not-exist.mp4";
+    const std::filesystem::path invalidPath = directory_.path() / "bad";
+
+    ProbeService probeService(
+        std::make_unique<FakeProbeBackend>(std::string(kValidVideoJson)));
+    MediaImportService importService(*session_, probeService);
+
+    MediaImportBatchRequest request;
+    request.paths = {validPath, missingPath, invalidPath};
+
+    const auto result = importService.importMediaBatch(request);
+    ASSERT_TRUE(result) << result.error().format();
+
+    const MediaImportBatchResult &batch = result.value();
+    EXPECT_EQ(batch.importedCount, 1u);
+    EXPECT_EQ(batch.failedCount, 2u);
+    EXPECT_EQ(batch.skippedCount, 0u);
+    ASSERT_EQ(batch.results.size(), 3u);
+
+    // First result: imported.
+    ASSERT_EQ(batch.results[0].kind, ImportFileResultKind::Imported);
+    EXPECT_EQ(batch.results[0].path, validPath);
+
+    // Second result: invalid (missing file).
+    ASSERT_EQ(batch.results[1].kind, ImportFileResultKind::Invalid);
+    EXPECT_EQ(batch.results[1].path, missingPath);
+
+    // Third result: invalid (not a regular file / doesn't exist).
+    ASSERT_EQ(batch.results[2].kind, ImportFileResultKind::Invalid);
+    EXPECT_EQ(batch.results[2].path, invalidPath);
+
+    // Only one asset should be in the project.
+    const project::ProjectDocument *project = session_->project();
+    ASSERT_NE(project, nullptr);
+    EXPECT_EQ(project->mediaLibrary().assets().size(), 1u);
+    EXPECT_EQ(project->mediaCatalog().sources().size(), 1u);
+}
+
+TEST_F(MediaImportServiceTest, BatchCollapsesDuplicatePathsWithinRequest)
+{
+    const std::filesystem::path path = makeMediaFile("duplicate.mp4");
+
+    ProbeService probeService(
+        std::make_unique<FakeProbeBackend>(std::string(kValidVideoJson)));
+    MediaImportService importService(*session_, probeService);
+
+    MediaImportBatchRequest request;
+    request.paths = {path, path, path};
+
+    const auto result = importService.importMediaBatch(request);
+    ASSERT_TRUE(result) << result.error().format();
+
+    const MediaImportBatchResult &batch = result.value();
+    // Duplicate paths within the same request are collapsed before probing,
+    // so only one probe/commit happens.
+    EXPECT_EQ(batch.importedCount, 1u);
+    EXPECT_EQ(batch.failedCount, 0u);
+    ASSERT_EQ(batch.results.size(), 1u);
+    EXPECT_EQ(batch.results[0].kind, ImportFileResultKind::Imported);
+}
+
+TEST_F(MediaImportServiceTest, BatchSkipsAlreadyImportedSource)
+{
+    const std::filesystem::path path = makeMediaFile("already.mp4");
+
+    ProbeService probeService(
+        std::make_unique<FakeProbeBackend>(std::string(kValidVideoJson)));
+    MediaImportService importService(*session_, probeService);
+
+    // Import once first.
+    ImportMediaRequest firstRequest;
+    firstRequest.path = path;
+    const auto first = importService.importMedia(firstRequest);
+    ASSERT_TRUE(first);
+
+    // Now import the same path again in a batch.
+    MediaImportBatchRequest batchRequest;
+    batchRequest.paths = {path};
+    batchRequest.duplicateHandling = DuplicateHandling::Skip;
+
+    const auto result = importService.importMediaBatch(batchRequest);
+    ASSERT_TRUE(result) << result.error().format();
+
+    const MediaImportBatchResult &batch = result.value();
+    EXPECT_EQ(batch.importedCount, 0u);
+    EXPECT_EQ(batch.skippedCount, 1u);
+    EXPECT_EQ(batch.failedCount, 0u);
+    ASSERT_EQ(batch.results.size(), 1u);
+    EXPECT_EQ(batch.results[0].kind, ImportFileResultKind::AlreadyImported);
+
+    // Project should still have only one asset.
+    const project::ProjectDocument *project = session_->project();
+    ASSERT_NE(project, nullptr);
+    EXPECT_EQ(project->mediaLibrary().assets().size(), 1u);
+}
+
+TEST_F(MediaImportServiceTest, BatchRejectsEmptyRequest)
+{
+    ProbeService probeService(
+        std::make_unique<FakeProbeBackend>(std::string(kValidVideoJson)));
+    MediaImportService importService(*session_, probeService);
+
+    MediaImportBatchRequest request;
+    const auto result = importService.importMediaBatch(request);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code(), ErrorCode::InvalidArgument);
+}
+
+TEST_F(MediaImportServiceTest, BatchRejectsWithoutActiveProject)
+{
+    ProjectSession emptySession(Version{0, 1, 0}, [this]() { return now_; });
+    ProbeService probeService(
+        std::make_unique<FakeProbeBackend>(std::string(kValidVideoJson)));
+    MediaImportService unavailableService(emptySession, probeService);
+
+    MediaImportBatchRequest request;
+    request.paths = {makeMediaFile()};
+    const auto result = unavailableService.importMediaBatch(request);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code(), ErrorCode::ResourceUnavailable);
+}
+
 } // namespace
 } // namespace keymist::application

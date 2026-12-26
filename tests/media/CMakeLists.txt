@@ -19,6 +19,7 @@ add_executable(keymist_media_tests
     probe_process_test.cpp
     probe_media_integration_test.cpp
     ffmpeg_backend_test.cpp
+    backend_test.cpp
 )
 
 target_link_libraries(keymist_media_tests PRIVATE

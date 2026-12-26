@@ -24,6 +24,11 @@ add_library(keymist_media STATIC
     include/keymist/media/MediaTypes.h
     include/keymist/media/MediaValidation.h
     include/keymist/media/VideoStreamMetadata.h
+    include/keymist/media/backend/FfmpegMediaBackend.h
+    include/keymist/media/backend/FfprobeMediaBackend.h
+    include/keymist/media/backend/MediaBackend.h
+    include/keymist/media/backend/MediaBackendCapability.h
+    include/keymist/media/backend/MediaBackendRegistry.h
     include/keymist/media/ffmpeg/FfmpegRuntime.h
     include/keymist/media/probe/FfmpegBackend.h
     include/keymist/media/probe/FfprobeBackend.h
@@ -47,6 +52,9 @@ add_library(keymist_media STATIC
     src/MediaTypes.cpp
     src/MediaValidation.cpp
     src/VideoStreamMetadata.cpp
+    src/backend/FfmpegMediaBackend.cpp
+    src/backend/FfprobeMediaBackend.cpp
+    src/backend/MediaBackendRegistry.cpp
     src/ffmpeg/FfmpegRaii.h
     src/ffmpeg/FfmpegRuntime.cpp
     src/ffmpeg/FfmpegRuntimeInternal.h

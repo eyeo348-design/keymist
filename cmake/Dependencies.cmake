@@ -30,6 +30,13 @@ set(KEYMIST_QT_MIN_VERSION "6.5")
 set(KEYMIST_GOOGLETEST_MIN_VERSION "1.14")
 set(KEYMIST_GOOGLETEST_TAG "v1.14.0")
 
+# FFmpeg minimum supported release. FFmpeg is optional and disabled by default;
+# when enabled Keymist links only libavformat, libavcodec, and libavutil for
+# metadata probing. See docs/media/FFMPEG_INTEGRATION.md for the technical
+# integration contract and docs/licensing/FFMPEG_POLICY.md for the licensing
+# policy (which is separate from the technical integration).
+set(KEYMIST_FFMPEG_MIN_VERSION "6.0")
+
 # ---------------------------------------------------------------------------
 # Threads (core and tests)
 # ---------------------------------------------------------------------------
@@ -77,72 +84,84 @@ if(KEYMIST_BUILD_APP)
 endif()
 
 # ---------------------------------------------------------------------------
-# FFmpeg (application only, optional)
+# FFmpeg (optional, technical integration)
 # ---------------------------------------------------------------------------
 #
-# FFmpeg is NOT integrated by default. Enabling it requires a licensing decision
-# and is gated behind KEYMIST_ENABLE_FFMPEG. See docs/licensing/FFMPEG_POLICY.md
-# for the approved build profiles and configure flags.
+# FFmpeg is NOT linked by default. Enabling it is an explicit build decision
+# (KEYMIST_ENABLE_FFMPEG=ON); official redistribution remains independently
+# blocked until the Keymist license is finalized and the distribution profile
+# (docs/licensing/FFMPEG_POLICY.md) is satisfied.
 #
-# When enabled, FFmpeg is discovered with find_package() and consumed through
-# imported targets (FFmpeg::avformat, FFmpeg::avcodec, ...). FFmpeg must not be
-# required until a target actually uses it, and its build and licensing model
-# must comply with the approved profile (profile-a: --disable-gpl,
-# --disable-nonfree, --enable-shared, --disable-static).
+# The FFmpeg-enabled build is independent of the desktop application: it works
+# with KEYMIST_BUILD_APP=OFF so the native media backend and tests can be built
+# on machines without Qt.
+#
+# Discovery uses the project-local FindFFmpeg.cmake module, which validates
+# headers and libraries, refuses mismatched header/ABI combinations where they
+# can be detected, and provides FFmpeg::avformat, FFmpeg::avcodec, and
+# FFmpeg::avutil imported targets. Only those three libraries are required for
+# metadata probing; swscale and swresample are not linked.
 
-if(KEYMIST_BUILD_APP AND KEYMIST_ENABLE_FFMPEG)
-    set(KEYMIST_FFMPEG_MIN_VERSION "6.0")
+set(KEYMIST_HAS_FFMPEG OFF)
 
-    # Resolve FFmpeg root from cache variable or CMAKE_PREFIX_PATH.
+if(KEYMIST_ENABLE_FFMPEG)
+    # Resolve FFmpeg root from the explicit cache variable. CMAKE_PREFIX_PATH
+    # and pkg-config are also considered by FindFFmpeg.cmake.
     if(KEYMIST_FFMPEG_ROOT)
-        list(PREPEND CMAKE_PREFIX_PATH "${KEYMIST_FFMPEG_ROOT}")
+        if(NOT IS_DIRECTORY "${KEYMIST_FFMPEG_ROOT}")
+            message(FATAL_ERROR
+                "KEYMIST_FFMPEG_ROOT is set to '${KEYMIST_FFMPEG_ROOT}', "
+                "but that directory does not exist. Point it at the FFmpeg "
+                "installation prefix (containing include/, lib/, and bin/), "
+                "or clear it and configure with -DKEYMIST_ENABLE_FFMPEG=OFF.")
+        endif()
     endif()
 
     find_package(FFmpeg ${KEYMIST_FFMPEG_MIN_VERSION} QUIET
-        COMPONENTS avcodec avformat avutil swscale swresample)
+        COMPONENTS avformat avcodec avutil)
 
-    if(NOT FFmpeg_FOUND)
+    if(NOT FFmpeg_FOUND OR NOT TARGET FFmpeg::avformat OR
+       NOT TARGET FFmpeg::avcodec OR NOT TARGET FFmpeg::avutil)
         set(KEYMIST_MISSING_FFMPEG_COMPONENTS "")
-        foreach(component avcodec avformat avutil swscale swresample)
-            if(NOT FFmpeg${component}_FOUND)
+        foreach(component avformat avcodec avutil)
+            if(NOT FFmpeg_${component}_FOUND)
                 list(APPEND KEYMIST_MISSING_FFMPEG_COMPONENTS ${component})
             endif()
         endforeach()
         string(REPLACE ";" ", " KEYMIST_MISSING_FFMPEG_COMPONENTS
             "${KEYMIST_MISSING_FFMPEG_COMPONENTS}")
 
+        set(_ffmpeg_reason)
+        if(FFmpeg_ERROR_REASON)
+            set(_ffmpeg_reason "\nReason: ${FFmpeg_ERROR_REASON}")
+        endif()
+
+        if(NOT KEYMIST_MISSING_FFMPEG_COMPONENTS)
+            set(KEYMIST_MISSING_FFMPEG_COMPONENTS
+                "avformat, avcodec, avutil (or version requirement)")
+        endif()
+
         message(FATAL_ERROR
             "FFmpeg ${KEYMIST_FFMPEG_MIN_VERSION} or newer is required because "
-            "KEYMIST_ENABLE_FFMPEG is ON, but it was not found.\n"
+            "KEYMIST_ENABLE_FFMPEG is ON, but a usable FFmpeg installation was "
+            "not found.${_ffmpeg_reason}\n"
             "Missing components: ${KEYMIST_MISSING_FFMPEG_COMPONENTS}.\n"
-            "Install FFmpeg or point CMAKE_PREFIX_PATH / KEYMIST_FFMPEG_ROOT at "
-            "an FFmpeg installation, or configure with "
+            "Install an FFmpeg development package (headers, shared libraries/"
+            "import libraries, and runtime DLLs on Windows) or point "
+            "KEYMIST_FFMPEG_ROOT / CMAKE_PREFIX_PATH at one, or configure with "
             "-DKEYMIST_ENABLE_FFMPEG=OFF to build without FFmpeg.")
     endif()
 
     message(STATUS "Found FFmpeg ${FFmpeg_VERSION} "
-        "(avcodec, avformat, avutil, swscale, swresample)")
+        "(avformat ${FFmpeg_avformat_ABI_VERSION}, "
+        "avcodec ${FFmpeg_avcodec_ABI_VERSION}, "
+        "avutil ${FFmpeg_avutil_ABI_VERSION})")
 
-    # Validate licensing compliance: official redistributable builds must not
-    # enable --enable-gpl or --enable-nonfree. This is a best-effort check based
-    # on the FFmpeg build configuration reported by pkg-config or the imported
-    # target properties; a missing or inconclusive result is reported as a
-    # warning, not a hard failure, because FFmpeg's CMake package does not always
-    # expose configure flags.
-    if(FFmpeg_VERSION)
-        # NOTE: FFmpeg's CMake package does not reliably expose the configure
-        # flags used to build it. The licensing compliance of an FFmpeg
-        # installation must be verified manually (see docs/licensing/
-        # FFMPEG_CONFIGURATION.md section 2.7). CMake cannot enforce this
-        # automatically without inspecting the FFmpeg build configuration.
-        message(STATUS
-            "FFmpeg licensing compliance must be verified manually: confirm "
-            "the installation was built with --disable-gpl --disable-nonfree "
-            "--enable-shared --disable-static (profile-a). See "
-            "docs/licensing/FFMPEG_CONFIGURATION.md.")
-    endif()
+    message(STATUS
+        "FFmpeg technical integration is enabled. Official redistribution is "
+        "still blocked pending the Keymist license decision and Profile A "
+        "compliance verification (docs/licensing/FFMPEG_POLICY.md).")
 
-    # Expose imported targets for consumers. keymist_media or a future media
-    # decoding module may link these when FFmpeg integration is implemented.
-    set(FFmpeg_REQUIRED_COMPONENTS avcodec avformat avutil swscale swresample)
+    set(FFmpeg_REQUIRED_COMPONENTS avformat avcodec avutil)
+    set(KEYMIST_HAS_FFMPEG ON)
 endif()

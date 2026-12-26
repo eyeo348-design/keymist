@@ -111,6 +111,55 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: ctest --preset ${{ matrix.preset }} --output-on-failure
 
+  # Dedicated FFmpeg-enabled technical integration job. Builds the existing
+  # test suite with KEYMIST_ENABLE_FFMPEG=ON and no Qt application, against
+  # pinned Ubuntu 24.04 FFmpeg 6.1.1 development packages (libavformat ABI 60).
+  # This validates the native media backend and its synthetic fixtures only; it
+  # is not a statement that Ubuntu's FFmpeg build is an approved
+  # redistributable dependency (see docs/media/FFMPEG_INTEGRATION.md and
+  # docs/licensing/FFMPEG_POLICY.md).
+  linux-ffmpeg:
+    name: Linux GCC Debug (FFmpeg enabled)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # Ubuntu noble release pocket version. Bump deliberately after reviewing
+      # the new FFmpeg package and re-running the job.
+      FFMPEG_APT_VERSION: "7:6.1.1-3ubuntu5"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Show toolchain versions
+        run: cmake --version
+
+      - name: Install Linux build dependencies and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            g++ ninja-build pkg-config \
+            "libavformat-dev=${FFMPEG_APT_VERSION}" \
+            "libavcodec-dev=${FFMPEG_APT_VERSION}" \
+            "libavutil-dev=${FFMPEG_APT_VERSION}"
+
+      - name: Verify installed FFmpeg packages
+        run: |
+          dpkg-query -W -f='${Package} ${Version}\n' \
+            libavformat-dev libavcodec-dev libavutil-dev
+          pkg-config --modversion libavformat libavcodec libavutil
+
+      - name: Configure (linux-gcc-debug, FFmpeg enabled)
+        # No Qt is needed: the native media backend and its tests build with
+        # KEYMIST_BUILD_APP=OFF. FindFFmpeg.cmake validates the headers,
+        # libraries, and ABI versions before generating.
+        run: cmake --preset linux-gcc-debug -DKEYMIST_BUILD_APP=OFF -DKEYMIST_ENABLE_FFMPEG=ON
+
+      - name: Build (linux-gcc-debug)
+        run: cmake --build --preset linux-gcc-debug
+
+      - name: Test (linux-gcc-debug)
+        run: ctest --preset linux-gcc-debug --output-on-failure
+
   # Informational compatibility check. Clang is not a required compiler; this
   # job is allowed to fail without failing the workflow so that a Clang-only
   # issue is visible without blocking merges. GCC remains the required Linux

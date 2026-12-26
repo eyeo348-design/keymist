@@ -1,5 +1,6 @@
 #include "keymist/media/probe/ProbeNormalizer.h"
 
+#include "ProbeNormalizationSupport.h"
 #include "ProbeSupport.h"
 
 #include "keymist/core/time/FrameRate.h"
@@ -41,42 +42,12 @@ using core::types::TimeRange;
 using core::types::TimeValue;
 
 constexpr std::int64_t kProjectTicksPerSecond = 240000;
-constexpr std::size_t kMaxWarnings = 256;
-
-struct StreamExtras
-{
-    std::optional<std::uint64_t> frameCount;
-    ImageOrientation orientation = ImageOrientation::Unknown;
-    bool attachedPicture = false;
-};
 
 struct TimeParse
 {
     TimeValue value;
     bool inexact = false;
 };
-
-struct ChannelLayoutParse
-{
-    ChannelLayout layout = ChannelLayout::Unknown;
-    bool adjusted = false;
-};
-
-void addWarning(std::vector<ProbeWarning> &warnings, ProbeWarningCode code,
-                std::string message,
-                std::optional<std::uint32_t> streamIndex = std::nullopt)
-{
-    if (warnings.size() >= kMaxWarnings)
-    {
-        return;
-    }
-
-    ProbeWarning warning;
-    warning.code = code;
-    warning.message = detail::sanitizeDiagnostic(message, 256);
-    warning.streamIndex = streamIndex;
-    warnings.push_back(std::move(warning));
-}
 
 std::optional<std::string> scalarMember(const JsonValue &object,
                                         std::string_view name)
@@ -629,71 +600,6 @@ ColorMetadata parseColor(const JsonValue &object)
     return color;
 }
 
-ChannelLayoutParse parseChannelLayout(std::string_view text,
-                                      std::optional<std::uint16_t> channels)
-{
-    ChannelLayoutParse result;
-    const std::string value = detail::lowerAscii(detail::trimAscii(text));
-
-    if (value.rfind("mono", 0) == 0)
-    {
-        result.layout = ChannelLayout::Mono;
-    }
-    else if (value.rfind("stereo", 0) == 0)
-    {
-        result.layout = ChannelLayout::Stereo;
-    }
-    else if (value.rfind("2.1", 0) == 0)
-    {
-        result.layout = ChannelLayout::Layout2_1;
-    }
-    else if (value.rfind("5.1", 0) == 0)
-    {
-        result.layout = ChannelLayout::Layout5_1;
-    }
-    else if (value.rfind("7.1", 0) == 0)
-    {
-        result.layout = ChannelLayout::Layout7_1;
-    }
-    else if (!value.empty())
-    {
-        result.layout = ChannelLayout::Custom;
-    }
-
-    if (channels.has_value() && *channels > 0 &&
-        !isChannelLayoutCompatible(result.layout, *channels))
-    {
-        result.layout = ChannelLayout::Custom;
-        result.adjusted = true;
-    }
-
-    return result;
-}
-
-std::optional<ImageOrientation> parseRotation(std::int64_t degrees)
-{
-    std::int64_t normalized = degrees % 360;
-
-    if (normalized < 0)
-    {
-        normalized += 360;
-    }
-
-    switch (normalized)
-    {
-    case 0:
-        return ImageOrientation::Normal;
-    case 90:
-        return ImageOrientation::Rotate90Clockwise;
-    case 180:
-        return ImageOrientation::Rotate180;
-    case 270:
-        return ImageOrientation::Rotate270Clockwise;
-    default:
-        return std::nullopt;
-    }
-}
-
 std::optional<std::uint16_t> parseBitDepth(const JsonValue &object)
 {
     const std::optional<std::uint64_t> raw =
@@ -811,7 +717,7 @@ std::optional<ImageOrientation> streamOrientation(const JsonValue &object)
                 rotate.has_value())
             {
                 if (const std::optional<ImageOrientation> orientation =
-                        parseRotation(*rotate);
+                        detail::orientationForClockwiseRotation(*rotate);
                     orientation.has_value())
                 {
                     return orientation;
@@ -837,7 +743,7 @@ std::optional<ImageOrientation> streamOrientation(const JsonValue &object)
                     intMember(entry, "rotation");
                 rotation.has_value())
             {
-                return parseRotation(-*rotation);
+                return detail::orientationForClockwiseRotation(-*rotation);
             }
         }
     }
@@ -845,57 +751,10 @@ std::optional<ImageOrientation> streamOrientation(const JsonValue &object)
     return std::nullopt;
 }
 
-ImageAlpha imageAlphaForPixelFormat(std::string_view pixelFormat)
-{
-    if (pixelFormat.empty())
-    {
-        return ImageAlpha::Unknown;
-    }
-
-    const std::string value = detail::lowerAscii(pixelFormat);
-
-    const bool hasAlpha = value.rfind("rgba", 0) == 0 ||
-                          value.rfind("bgra", 0) == 0 ||
-                          value.rfind("argb", 0) == 0 ||
-                          value.rfind("abgr", 0) == 0 ||
-                          value.rfind("yuva", 0) == 0 ||
-                          value.rfind("ya", 0) == 0 ||
-                          value.rfind("ayuv", 0) == 0 ||
-                          value.rfind("vuya", 0) == 0 ||
-                          value.rfind("gbrap", 0) == 0 ||
-                          value.rfind("gbra", 0) == 0;
-
-    return hasAlpha ? ImageAlpha::Present : ImageAlpha::None;
-}
-
-bool isImageExtension(std::string_view extension)
-{
-    const std::string value = detail::lowerAscii(extension);
-
-    return value == "png" || value == "jpg" || value == "jpeg" ||
-           value == "bmp" || value == "tif" || value == "tiff" ||
-           value == "webp" || value == "gif" || value == "avif" ||
-           value == "heic" || value == "heif" || value == "tga";
-}
-
-bool isImageFormatName(std::string_view formatName)
-{
-    const std::string value = detail::lowerAscii(formatName);
-
-    return value.find("image2") != std::string::npos ||
-           value.find("png_pipe") != std::string::npos ||
-           value.find("jpeg_pipe") != std::string::npos ||
-           value.find("mjpeg") != std::string::npos ||
-           value.find("bmp_pipe") != std::string::npos ||
-           value.find("tiff_pipe") != std::string::npos ||
-           value.find("webp_pipe") != std::string::npos ||
-           value.find("gif") != std::string::npos;
-}
-
 Result<MediaStream, ProbeFailure> normalizeStream(
     const JsonValue &object, std::uint32_t index,
     const ProbeNormalizationContext &context,
-    std::vector<ProbeWarning> &warnings, StreamExtras &extras)
+    std::vector<ProbeWarning> &warnings, detail::ProbeStreamExtras &extras)
 {
     MediaStream stream;
     stream.index = index;
@@ -926,7 +785,7 @@ Result<MediaStream, ProbeFailure> normalizeStream(
     {
         stream.type = StreamType::Unknown;
         stream.status = MetadataStatus::Partial;
-        addWarning(warnings, ProbeWarningCode::UnknownStreamType,
+        detail::addProbeWarning(warnings, ProbeWarningCode::UnknownStreamType,
                    "stream codec_type is missing or unknown; the stream is "
                    "represented as Unknown",
                    index);
@@ -953,7 +812,7 @@ Result<MediaStream, ProbeFailure> normalizeStream(
         }
         else
         {
-            addWarning(warnings, ProbeWarningCode::InvalidField,
+            detail::addProbeWarning(warnings, ProbeWarningCode::InvalidField,
                        "codec identity was rejected", index);
         }
     }
@@ -976,7 +835,7 @@ Result<MediaStream, ProbeFailure> normalizeStream(
             }
             else
             {
-                addWarning(warnings, ProbeWarningCode::InvalidField,
+                detail::addProbeWarning(warnings, ProbeWarningCode::InvalidField,
                            "stream language was rejected", index);
             }
         }
@@ -992,7 +851,7 @@ Result<MediaStream, ProbeFailure> normalizeStream(
             }
             else
             {
-                addWarning(warnings, ProbeWarningCode::InvalidField,
+                detail::addProbeWarning(warnings, ProbeWarningCode::InvalidField,
                            "stream title was rejected", index);
             }
         }
@@ -1003,7 +862,7 @@ Result<MediaStream, ProbeFailure> normalizeStream(
 
     if (durationInexact)
     {
-        addWarning(warnings, ProbeWarningCode::InexactTime,
+        detail::addProbeWarning(warnings, ProbeWarningCode::InexactTime,
                    "stream duration was rounded to the nearest 1/240000 "
                    "second tick",
                    index);
@@ -1115,6 +974,7 @@ Result<MediaStream, ProbeFailure> normalizeStream(
             extras.frameCount = uintMember(object, "nb_frames");
             extras.orientation =
                 streamOrientation(object).value_or(ImageOrientation::Unknown);
+
         }
 
         break;
@@ -1158,12 +1018,13 @@ Result<MediaStream, ProbeFailure> normalizeStream(
             layoutText = *layout;
         }
 
-        const ChannelLayoutParse layout = parseChannelLayout(layoutText, channels);
+        const detail::ChannelLayoutParse layout =
+            detail::parseProbeChannelLayout(layoutText, channels);
         audio.channelLayout = layout.layout;
 
         if (layout.adjusted)
         {
-            addWarning(warnings, ProbeWarningCode::UnsupportedValue,
+            detail::addProbeWarning(warnings, ProbeWarningCode::UnsupportedValue,
                        "channel layout did not match the reported channel "
                        "count; it was represented as Custom",
                        index);
@@ -1262,63 +1123,6 @@ ProbeFailureKind classifyErrorObject(std::string_view message)
     }
 
     return ProbeFailureKind::CorruptMedia;
-}
-
-std::optional<MediaFormat> buildFormat(const JsonValue &formatObject,
-                                       const ProbeNormalizationContext &context,
-                                       std::vector<ProbeWarning> &warnings)
-{
-    const std::optional<std::string> identifier =
-        scalarMember(formatObject, "format_name");
-    const std::optional<std::string> longName =
-        scalarMember(formatObject, "format_long_name");
-
-    if (!identifier.has_value() || !isUsableText(*identifier))
-    {
-        addWarning(warnings, ProbeWarningCode::MissingField,
-                   "container format name is missing");
-        return std::nullopt;
-    }
-
-    std::string displayName = *identifier;
-
-    if (longName.has_value() && isUsableText(*longName))
-    {
-        displayName = *longName;
-    }
-
-    std::optional<std::string> extension;
-
-    const std::filesystem::path extensionPath = context.path.extension();
-
-    if (!extensionPath.empty())
-    {
-        std::string value = detail::pathToUtf8(extensionPath);
-
-        if (!value.empty() && value.front() == '.')
-        {
-            value.erase(value.begin());
-        }
-
-        value = detail::lowerAscii(value);
-
-        if (!value.empty() && isValidMetadataText(value))
-        {
-            extension = std::move(value);
-        }
-    }
-
-    const auto format =
-        MediaFormat::create(*identifier, displayName, std::nullopt, extension);
-
-    if (!format)
-    {
-        addWarning(warnings, ProbeWarningCode::InvalidField,
-                   "container format metadata was rejected");
-        return std::nullopt;
-    }
-
-    return format.value();
 }
 
 } // namespace
@@ -1423,7 +1227,7 @@ normalizeFfprobeJson(std::string_view json,
 
     std::vector<ProbeWarning> warnings;
     std::vector<MediaStream> streams;
-    std::vector<StreamExtras> extras;
+    std::vector<detail::ProbeStreamExtras> extras;
     streams.reserve(streamObjects.size());
     extras.reserve(streamObjects.size());
 
@@ -1434,7 +1238,7 @@ normalizeFfprobeJson(std::string_view json,
     {
         if (!streamObject.isObject())
         {
-            addWarning(warnings, ProbeWarningCode::InvalidField,
+            detail::addProbeWarning(warnings, ProbeWarningCode::InvalidField,
                        "a stream entry is not a JSON object and was ignored");
             continue;
         }
@@ -1445,7 +1249,7 @@ normalizeFfprobeJson(std::string_view json,
         if (!indexValue.has_value() ||
             *indexValue > std::numeric_limits<std::uint32_t>::max())
         {
-            addWarning(warnings, ProbeWarningCode::MissingStreamIndex,
+            detail::addProbeWarning(warnings, ProbeWarningCode::MissingStreamIndex,
                        "a stream without a valid source-local index was "
                        "ignored");
             continue;
@@ -1456,13 +1260,13 @@ normalizeFfprobeJson(std::string_view json,
         if (std::find(seenIndexes.begin(), seenIndexes.end(), index) !=
             seenIndexes.end())
         {
-            addWarning(warnings, ProbeWarningCode::DuplicateStreamIndex,
+            detail::addProbeWarning(warnings, ProbeWarningCode::DuplicateStreamIndex,
                        "a stream with a duplicate index was ignored", index);
             continue;
         }
 
         seenIndexes.push_back(index);
-        StreamExtras streamExtras;
+        detail::ProbeStreamExtras streamExtras;
 
         auto stream = normalizeStream(streamObject, index, context, warnings,
                                       streamExtras);
@@ -1488,14 +1292,23 @@ normalizeFfprobeJson(std::string_view json,
     std::optional<MediaFormat> format;
     std::optional<std::uint64_t> formatSize;
 
+    std::string formatName;
+
     if (formatObject != nullptr && formatObject->isObject())
     {
-        format = buildFormat(*formatObject, context, warnings);
+        const std::optional<std::string> identifier =
+            scalarMember(*formatObject, "format_name");
+        const std::optional<std::string> longName =
+            scalarMember(*formatObject, "format_long_name");
+
+        formatName = identifier.value_or(std::string());
+        format = detail::buildProbeFormat(formatName, longName.value_or(""),
+                                          context.path, warnings);
         formatSize = uintMember(*formatObject, "size");
     }
     else
     {
-        addWarning(warnings, ProbeWarningCode::MissingField,
+        detail::addProbeWarning(warnings, ProbeWarningCode::MissingField,
                    "container format metadata is missing");
     }
 
@@ -1517,7 +1330,7 @@ normalizeFfprobeJson(std::string_view json,
 
                 if (parsedDuration->inexact)
                 {
-                    addWarning(warnings, ProbeWarningCode::InexactTime,
+                    detail::addProbeWarning(warnings, ProbeWarningCode::InexactTime,
                                "container duration was rounded to the nearest "
                                "1/240000 second tick");
                 }
@@ -1525,230 +1338,17 @@ normalizeFfprobeJson(std::string_view json,
         }
     }
 
-    if (!duration.has_value())
-    {
-        for (const MediaStream &stream : streams)
-        {
-            if (!stream.duration.has_value())
-            {
-                continue;
-            }
+    detail::ProbeAssemblyInput assembly;
+    assembly.format = std::move(format);
+    assembly.formatName = std::move(formatName);
+    assembly.duration = duration;
+    assembly.formatSize = formatSize;
+    assembly.streams = std::move(streams);
+    assembly.extras = std::move(extras);
+    assembly.warnings = std::move(warnings);
+    assembly.context = context;
 
-            if (!duration.has_value() || *stream.duration > *duration)
-            {
-                duration = stream.duration;
-            }
-        }
-
-        if (duration.has_value())
-        {
-            addWarning(warnings, ProbeWarningCode::DurationFromStream,
-                       "container duration is unavailable; the longest stream "
-                       "duration was used");
-        }
-    }
-
-    std::size_t effectiveVideoCount = 0;
-    std::size_t videoCount = 0;
-    std::size_t audioCount = 0;
-    std::size_t subtitleCount = 0;
-    std::size_t dataCount = 0;
-    std::size_t unknownCount = 0;
-    std::size_t firstVideoIndex = std::numeric_limits<std::size_t>::max();
-
-    for (std::size_t index = 0; index < streams.size(); ++index)
-    {
-        const MediaStream &stream = streams[index];
-
-        switch (stream.type)
-        {
-        case StreamType::Video:
-            ++videoCount;
-
-            if (!extras[index].attachedPicture)
-            {
-                ++effectiveVideoCount;
-
-                if (firstVideoIndex == std::numeric_limits<std::size_t>::max())
-                {
-                    firstVideoIndex = index;
-                }
-            }
-
-            break;
-        case StreamType::Audio:
-            ++audioCount;
-            break;
-        case StreamType::Subtitle:
-            ++subtitleCount;
-            break;
-        case StreamType::Data:
-            ++dataCount;
-            break;
-        case StreamType::Unknown:
-            ++unknownCount;
-            break;
-        }
-    }
-
-    std::string formatName;
-
-    if (formatObject != nullptr && formatObject->isObject())
-    {
-        if (const std::optional<std::string> name =
-                scalarMember(*formatObject, "format_name");
-            name.has_value())
-        {
-            formatName = *name;
-        }
-    }
-
-    std::string extension =
-        detail::lowerAscii(detail::pathToUtf8(context.path.extension()));
-
-    if (!extension.empty() && extension.front() == '.')
-    {
-        extension.erase(extension.begin());
-    }
-
-    const bool imageByFormat =
-        isImageFormatName(formatName) || isImageExtension(extension);
-
-    bool imageByFrameCount = false;
-
-    if (effectiveVideoCount > 0 && audioCount == 0 &&
-        firstVideoIndex != std::numeric_limits<std::size_t>::max())
-    {
-        const StreamExtras &videoExtras = extras[firstVideoIndex];
-        imageByFrameCount = videoExtras.frameCount.has_value() &&
-                            *videoExtras.frameCount == 1 &&
-                            !duration.has_value();
-    }
-
-    MediaCategory category = MediaCategory::Unknown;
-
-    if (effectiveVideoCount > 0)
-    {
-        category = (audioCount == 0 && (imageByFormat || imageByFrameCount))
-                       ? MediaCategory::Image
-                       : MediaCategory::Video;
-    }
-    else if (audioCount > 0)
-    {
-        category = MediaCategory::Audio;
-    }
-    else if (videoCount > 0)
-    {
-        // Only attached pictures were present, with no audio.
-        category = MediaCategory::Image;
-    }
-    else if (subtitleCount > 0 || dataCount > 0 || unknownCount > 0)
-    {
-        category = MediaCategory::Other;
-    }
-
-    std::optional<ImageMetadata> image;
-
-    if (category == MediaCategory::Image &&
-        firstVideoIndex != std::numeric_limits<std::size_t>::max())
-    {
-        const MediaStream &videoStream = streams[firstVideoIndex];
-        const StreamExtras &videoExtras = extras[firstVideoIndex];
-
-        if (videoStream.video.has_value())
-        {
-            const VideoStreamMetadata &video = *videoStream.video;
-            ImageMetadata candidate;
-            candidate.resolution = video.resolution;
-            candidate.pixelAspectRatio = video.pixelAspectRatio;
-            candidate.bitDepth = video.bitDepth;
-            candidate.color = video.color;
-            candidate.orientation = videoExtras.orientation;
-
-            if (video.pixelFormat.has_value())
-            {
-                candidate.alpha = imageAlphaForPixelFormat(*video.pixelFormat);
-            }
-
-            if (videoExtras.frameCount.has_value() &&
-                *videoExtras.frameCount <=
-                    std::numeric_limits<std::uint32_t>::max())
-            {
-                candidate.animation.frameCount =
-                    static_cast<std::uint32_t>(*videoExtras.frameCount);
-            }
-
-            candidate.animation.duration = duration;
-
-            if (videoExtras.frameCount.has_value())
-            {
-                if (*videoExtras.frameCount == 1)
-                {
-                    candidate.animation.status = AnimationStatus::Static;
-                }
-                else if (*videoExtras.frameCount > 1)
-                {
-                    candidate.animation.status = AnimationStatus::Animated;
-                }
-            }
-
-            if (candidate.isValid())
-            {
-                image = std::move(candidate);
-            }
-            else
-            {
-                addWarning(warnings, ProbeWarningCode::InvalidField,
-                           "image metadata was rejected");
-            }
-        }
-    }
-
-    if (category == MediaCategory::Unknown)
-    {
-        addWarning(warnings, ProbeWarningCode::MetadataIncomplete,
-                   "the primary media category could not be established");
-    }
-
-    MetadataStatus status = MetadataStatus::Detected;
-
-    if (category == MediaCategory::Unknown || !format.has_value() ||
-        !warnings.empty())
-    {
-        status = MetadataStatus::Partial;
-    }
-
-    for (const MediaStream &stream : streams)
-    {
-        if (stream.status == MetadataStatus::Partial)
-        {
-            status = MetadataStatus::Partial;
-            break;
-        }
-    }
-
-    ProbedMedia media;
-    media.category = category;
-    media.format = std::move(format);
-    media.duration = duration;
-    media.image = std::move(image);
-    media.streams = std::move(streams);
-    media.status = status;
-    media.warnings = std::move(warnings);
-    media.provenance.backendIdentifier = context.backendIdentifier;
-    media.provenance.backendVersion = context.backendVersion;
-    media.provenance.depth = context.depth;
-    media.provenance.probedAt = context.probedAt;
-
-    media.fileIdentity = context.fileIdentity;
-
-    if (!media.fileIdentity.sizeBytes.has_value() &&
-        formatSize.has_value() && *formatSize > 0)
-    {
-        media.fileIdentity.sizeBytes = *formatSize;
-    }
-
-    return Result<ProbedMedia, ProbeFailure>::success(std::move(media));
+    return detail::assembleProbedMedia(std::move(assembly));
 }
 
 } // namespace keymist::media::probe

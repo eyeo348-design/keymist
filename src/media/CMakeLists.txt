@@ -3,11 +3,13 @@
 #
 # The media model describes imported sources, their streams, formats, and
 # technical properties. Probing reads container and stream headers through an
-# optional external tool; it does not decode, play, render, or import media. This
-# library must never depend on the project, timeline, UI, or Qt.
+# optional external tool or, when explicitly enabled at configure time, through
+# linked FFmpeg libraries; it does not decode, play, render, or import media.
+# This library must never depend on the project, timeline, UI, or Qt.
 #
-# keymist_media depends on keymist_core only. The project layer may depend on
-# this library to reference sources, but this library never includes a project
+# keymist_media depends on keymist_core only (plus optional FFmpeg imported
+# targets when KEYMIST_ENABLE_FFMPEG=ON). The project layer may depend on this
+# library to reference sources, but this library never includes a project
 # header.
 
 add_library(keymist_media STATIC
@@ -22,6 +24,8 @@ add_library(keymist_media STATIC
     include/keymist/media/MediaTypes.h
     include/keymist/media/MediaValidation.h
     include/keymist/media/VideoStreamMetadata.h
+    include/keymist/media/ffmpeg/FfmpegRuntime.h
+    include/keymist/media/probe/FfmpegBackend.h
     include/keymist/media/probe/FfprobeBackend.h
     include/keymist/media/probe/ProbeBackend.h
     include/keymist/media/probe/ProbeCache.h
@@ -43,16 +47,22 @@ add_library(keymist_media STATIC
     src/MediaTypes.cpp
     src/MediaValidation.cpp
     src/VideoStreamMetadata.cpp
+    src/ffmpeg/FfmpegRaii.h
+    src/ffmpeg/FfmpegRuntime.cpp
+    src/ffmpeg/FfmpegRuntimeInternal.h
+    src/probe/FfmpegBackend.cpp
     src/probe/FfprobeBackend.cpp
     src/probe/ProbeCache.cpp
     src/probe/ProbeError.cpp
     src/probe/ProbeJson.cpp
+    src/probe/ProbeNormalizationSupport.cpp
+    src/probe/ProbeNormalizationSupport.h
     src/probe/ProbeNormalizer.cpp
     src/probe/ProbeService.cpp
+    src/probe/ProbeSupport.h
     src/probe/ProbedMedia.cpp
     src/probe/ProcessRunner.cpp
     src/probe/ProcessRunner.h
-    src/probe/ProbeSupport.h
 )
 
 target_include_directories(keymist_media PUBLIC
@@ -64,6 +74,18 @@ target_link_libraries(keymist_media PUBLIC
     keymist_compile_options
     Threads::Threads
 )
+
+if(KEYMIST_HAS_FFMPEG AND TARGET FFmpeg::avformat AND
+   TARGET FFmpeg::avcodec AND TARGET FFmpeg::avutil)
+    # The FFmpeg headers are included only by the private implementation files
+    # of keymist_media; no FFmpeg type crosses the public media API.
+    target_compile_definitions(keymist_media PRIVATE KEYMIST_HAS_FFMPEG=1)
+    target_link_libraries(keymist_media PRIVATE
+        FFmpeg::avformat
+        FFmpeg::avcodec
+        FFmpeg::avutil
+    )
+endif()
 
 set_target_properties(keymist_media PROPERTIES
     POSITION_INDEPENDENT_CODE ON

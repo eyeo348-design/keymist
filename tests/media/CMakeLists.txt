@@ -18,6 +18,7 @@ add_executable(keymist_media_tests
     probe_service_test.cpp
     probe_process_test.cpp
     probe_media_integration_test.cpp
+    ffmpeg_backend_test.cpp
 )
 
 target_link_libraries(keymist_media_tests PRIVATE
@@ -31,6 +32,31 @@ target_link_libraries(keymist_media_tests PRIVATE
 target_include_directories(keymist_media_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
+
+target_compile_definitions(keymist_media_tests PRIVATE
+    KEYMIST_FFMPEG_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ffmpeg"
+)
+
+# FFmpeg-specific tests are added to the existing media test executable, never
+# to a separate target. When FFmpeg is disabled the public runtime/backend
+# disabled-path tests above still compile and run.
+if(KEYMIST_HAS_FFMPEG AND TARGET FFmpeg::avformat AND
+   TARGET FFmpeg::avcodec AND TARGET FFmpeg::avutil)
+    target_sources(keymist_media_tests PRIVATE
+        ffmpeg_raii_test.cpp
+    )
+    target_compile_definitions(keymist_media_tests PRIVATE
+        KEYMIST_HAS_FFMPEG=1
+    )
+    target_include_directories(keymist_media_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../src/media/src/ffmpeg"
+    )
+    target_link_libraries(keymist_media_tests PRIVATE
+        FFmpeg::avformat
+        FFmpeg::avcodec
+        FFmpeg::avutil
+    )
+endif()
 
 # A deterministic stand-in for the external ffprobe tool. It is built into the
 # same runtime directory as the tests, which locate it through the running

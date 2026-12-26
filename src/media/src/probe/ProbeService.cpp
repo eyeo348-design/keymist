@@ -326,6 +326,7 @@ struct ProbeService::Impl
         request.depth = options.depth;
         request.timeout = options.timeout;
         request.maxOutputBytes = options.maxOutputBytes;
+        request.maxStreams = options.maxStreams;
 
         KEYMIST_LOG_DEBUG("Probing media {} with {} ({})",
                           detail::pathToUtf8(path), backendIdentifier,
@@ -364,24 +365,81 @@ struct ProbeService::Impl
         context.maxJsonDepth = options.maxJsonDepth;
         context.probedAt = std::chrono::system_clock::now();
 
-        auto normalized =
-            normalizeFfprobeJson(response.value().payload, context);
-
-        if (!normalized)
-        {
-            ProbeFailure failure = normalized.error();
-            failure.path = path;
-
-            KEYMIST_LOG_WARN("Media probe normalization failed for {}: {}",
-                             detail::pathToUtf8(path),
-                             toString(failure.kind));
-
-            return failureResult(path, std::move(failure));
-        }
-
+        ProbeBackendResponse &responseValue = response.value();
         ProbeResult result;
         result.path = path;
-        result.media = std::move(normalized).value();
+
+        if (responseValue.media.has_value())
+        {
+            ProbedMedia media = std::move(*responseValue.media);
+
+            if (media.streams.empty())
+            {
+                return failureResult(
+                    path,
+                    makeProbeFailure(
+                        ProbeFailureKind::MissingMetadata, path,
+                        "No usable stream metadata was found",
+                        "the backend returned a result without streams"));
+            }
+
+            if (media.streams.size() > options.maxStreams)
+            {
+                return failureResult(
+                    path,
+                    makeProbeFailure(
+                        ProbeFailureKind::ResourceExhausted, path,
+                        "Probe output exceeds the stream limit",
+                        std::to_string(media.streams.size()) +
+                            " streams were returned; " +
+                            std::to_string(options.maxStreams) +
+                            " are allowed"));
+            }
+
+            // Identity, provenance, and the observation time are trusted
+            // service observations, never backend-supplied values.
+            for (const MediaStream &stream : media.streams)
+            {
+                if (!stream.isValid())
+                {
+                    return failureResult(
+                        path,
+                        makeProbeFailure(
+                            ProbeFailureKind::InvalidOutput, path,
+                            "Media stream metadata is invalid",
+                            "a stream returned by the backend failed its own "
+                            "invariants",
+                            stream.index));
+                }
+            }
+
+            media.fileIdentity = identity;
+            media.provenance.backendIdentifier = backendIdentifier;
+            media.provenance.backendVersion = backendVersion;
+            media.provenance.depth = options.depth;
+            media.provenance.probedAt = context.probedAt;
+
+            result.media = std::move(media);
+        }
+        else
+        {
+            auto normalized =
+                normalizeFfprobeJson(responseValue.payload, context);
+
+            if (!normalized)
+            {
+                ProbeFailure failure = normalized.error();
+                failure.path = path;
+
+                KEYMIST_LOG_WARN("Media probe normalization failed for {}: {}",
+                                 detail::pathToUtf8(path),
+                                 toString(failure.kind));
+
+                return failureResult(path, std::move(failure));
+            }
+
+            result.media = std::move(normalized).value();
+        }
 
         if (options.useCache && config.cacheEnabled)
         {

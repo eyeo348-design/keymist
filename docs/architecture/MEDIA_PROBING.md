@@ -13,9 +13,10 @@ types it produces and [Project data model](PROJECT_DATA_MODEL.md) for the side
 that consumes media identity.
 
 **Verification status:** implemented and unit-tested on Windows/MSVC with a
-deterministic fake backend. A real `ffprobe` executable was not installed in the
-development environment, so end-to-end probing of real media has not been
-verified locally. There is no CI run recorded for this work.
+deterministic fake backend and, with an opt-in native FFmpeg backend enabled,
+against real synthetic media built with FFmpeg 9.1. FFmpeg-enabled builds are
+covered by a dedicated CI job; external `ffprobe` default behavior remains the
+default probe path.
 
 ## 1. Scope
 
@@ -103,7 +104,7 @@ architectural and licensing decision, not a detail. Alternatives considered:
 
 | Option | Advantages | Costs / risks | Decision |
 | --- | --- | --- | --- |
-| Link `libavformat`/`libavcodec` directly | In-process, lowest per-file latency, no tool discovery | Distributes FFmpeg code; LGPL obligations (shared libraries, replaceability, source offer); ABI and version coupling; build and CI complexity on every platform; larger binary | Not chosen now |
+| Link `libavformat`/`libavcodec` directly | In-process, lowest per-file latency, no tool discovery | Distributes FFmpeg code; LGPL obligations (shared libraries, replaceability, source offer); ABI and version coupling; build and CI complexity on every platform; larger binary | Opt-in native backend (`KEYMIST_ENABLE_FFMPEG=ON`); external `ffprobe` remains the default |
 | Run external `ffprobe` | No FFmpeg code linked or bundled; tool can be replaced or upgraded independently; process isolation contains crashes; JSON is simple to validate; same tool users already have | Requires an external executable; process startup and IPC cost; schema differs between versions; output/timeouts must be hardened | **Chosen** |
 | Platform APIs (Media Foundation, AVFoundation, GStreamer) | Native and no external tool on the target platform | Platform-specific code paths, uneven format coverage, licensing/dependency complexity, more code to maintain | Not chosen |
 | Hand-written container parsers | No external dependency | Large, risky, incomplete, and constantly changing; duplicates an existing mature tool | Not chosen |
@@ -165,11 +166,14 @@ is used for cache identity and provenance, not for correctness.
 
 ### 3.3 Licensing and dependency review
 
-- The repository does not vendor, download, link, or redistribute FFmpeg. The
-  build has no FFmpeg find-package call and no FFmpeg include or library.
-- `ffprobe` is an **external, optional run-time tool**. If it is not installed,
-  probing fails with a structured backend-unavailable error; the rest of the
-  application is unaffected.
+- The repository does not vendor, download, or redistribute FFmpeg. FFmpeg is
+  linked only when the application is configured with `KEYMIST_ENABLE_FFMPEG=ON`,
+  which is off by default; `cmake/FindFFmpeg.cmake` then validates headers,
+  libraries, and ABI versions for `libavformat`, `libavcodec`, and `libavutil`.
+- `ffprobe` remains the default **external, optional run-time tool**. If it is
+  not installed, probing fails with a structured backend-unavailable error; the
+  rest of the application is unaffected. The native backend is not silently
+  selected.
 - FFmpeg and ffprobe licensing depends on the exact binary: LGPL v2.1+ for a
   default build, GPL v2+ if built with `--enable-gpl`, and unredistributable if
   built with `--enable-nonfree`. Re-distributing a tool binary would require its
@@ -526,7 +530,8 @@ does not demonstrate real container support.
   proxy, transcode, playback, render, or serialization integration.
 - Linux process execution is implemented with `fork`/`execv`/`poll`, but only
   Windows was built and tested locally. No Linux verification is claimed.
-- CI has not run this work. Debug and Release results are local only.
+- CI runs FFmpeg-enabled coverage through a dedicated Linux job; Debug and
+  Release results for the FFmpeg-disabled matrix remain local-only verification.
 
 ## 12. Related documents
 

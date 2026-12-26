@@ -25,46 +25,64 @@ decision.
 | [`docs/development/LICENSING_POLICY.md`] | Dependency acceptance and review policy |
 | [`docs/development/DEPENDENCY_MANAGEMENT.md`] | How dependencies are declared, pinned, and discovered |
 | [`THIRD_PARTY_NOTICES.md`] | Third-party component inventory, license texts, and notices |
-| [`docs/architecture/MEDIA_PROBING.md`] | Implemented metadata probing system (external `ffprobe`) |
+| [`docs/media/FFMPEG_INTEGRATION.md`] | Technical integration: native backend architecture, build, tests, deployment review |
+| [`docs/architecture/MEDIA_PROBING.md`] | Implemented metadata probing system (external `ffprobe` default, opt-in native backend) |
 | [`docs/architecture/OWNERSHIP_AND_THREADING.md`] | Threading and ownership rules, including FFmpeg RAII wrappers |
 
 [`docs/development/LICENSE_AUDIT.md`]: ../development/LICENSE_AUDIT.md
 [`docs/development/LICENSING_POLICY.md`]: ../development/LICENSING_POLICY.md
 [`docs/development/DEPENDENCY_MANAGEMENT.md`]: ../development/DEPENDENCY_MANAGEMENT.md
 [`THIRD_PARTY_NOTICES.md`]: ../../THIRD_PARTY_NOTICES.md
+[`docs/media/FFMPEG_INTEGRATION.md`]: ../media/FFMPEG_INTEGRATION.md
 [`docs/architecture/MEDIA_PROBING.md`]: ../architecture/MEDIA_PROBING.md
 [`docs/architecture/OWNERSHIP_AND_THREADING.md`]: ../architecture/OWNERSHIP_AND_THREADING.md
 
 ## 1. Current FFmpeg integration status
 
+> **Technical integration exists; redistribution is still blocked.** An opt-in
+> native metadata-probing backend can link FFmpeg when Keymist is configured
+> with `KEYMIST_ENABLE_FFMPEG=ON`. The default build and default application
+> backend are unchanged. Implementing the technical integration does not
+> approve FFmpeg for official redistribution, does not resolve the Keymist
+> license, and does not satisfy LGPL/GPL compliance by itself. See
+> [`docs/media/FFMPEG_INTEGRATION.md`] for the technical contract and section 8
+> below for the policy gate.
+
 | Question | Answer |
 |----------|--------|
-| Is any FFmpeg library linked? | **No.** No `libavformat`, `libavcodec`, or other FFmpeg library is linked. |
-| Is FFmpeg bundled or vendored? | **No.** |
-| Is `ffprobe` used? | **Yes**, as an optional external child process for metadata probing only. |
+| Is any FFmpeg library linked? | **Not in default builds.** `KEYMIST_ENABLE_FFMPEG=OFF` links no FFmpeg library. An explicit `KEYMIST_ENABLE_FFMPEG=ON` build links `libavformat`, `libavcodec`, and `libavutil` for native metadata probing only. |
+| Is FFmpeg bundled or vendored? | **No.** No FFmpeg source, headers, libraries, or binaries are in the repository or build output. |
+| Is `ffprobe` used? | **Yes**, as an optional external child process for metadata probing, and it remains the default probe backend. |
 | Is `ffprobe` bundled? | **No.** It is resolved through `PATH` at runtime. |
-| Is FFmpeg a CMake dependency? | **No.** `cmake/Dependencies.cmake` documents it as "not integrated yet". |
-| Is FFmpeg in CI? | **No.** The CI workflow does not install or configure FFmpeg. |
+| Is FFmpeg a CMake dependency? | **Optional, off by default.** `KEYMIST_ENABLE_FFMPEG=ON` discovers headers/libraries through `cmake/FindFFmpeg.cmake` and `cmake/Dependencies.cmake`. |
+| Is FFmpeg in CI? | **Yes, for technical validation only.** A dedicated Linux GCC job installs pinned Ubuntu 24.04 FFmpeg 6.1.1 development packages and runs the FFmpeg-enabled tests. The regular Windows/Linux matrix remains FFmpeg-disabled by default. |
 
 ### 1.1 What exists today
 
-The metadata probing system in `src/media/probe/` runs an optional external
-`ffprobe` executable as a child process and parses its JSON output. This keeps
-FFmpeg code out of the Keymist binary:
+The metadata probing system in `src/media/probe/` supports two backends behind
+the same `ProbeBackend` interface:
 
-- `FfprobeBackend` invokes `ffprobe` (configurable path, default `ffprobe`)
-  through the platform process API with an argument vector, never through a shell.
-- The tool is optional. A missing executable is a structured
-  `BackendUnavailable` / `BackendInitializationFailed` failure, not a startup
-  failure.
-- No FFmpeg headers, libraries, or binaries are present in the repository.
-- The CMake target `keymist_media` has no FFmpeg dependency.
+- **Default:** `FfprobeBackend` runs an optional external `ffprobe` executable
+  as a child process and parses its JSON output. A missing executable is a
+  structured `BackendUnavailable` / `BackendInitializationFailed` failure, not
+  a startup failure. `Application.cpp` still selects this backend.
+- **Opt-in:** `FfmpegBackend` links `libavformat`, `libavcodec`, and `libavutil`
+  when `KEYMIST_ENABLE_FFMPEG=ON` and reads container/stream metadata in-process
+  through `avformat_open_input()` and `avformat_find_stream_info()` only. It
+  does not decode frames or samples. `FfmpegRuntime` exposes Keymist-owned
+  runtime/version/error information without leaking FFmpeg types. Native and
+  JSON results share the same normalization and validation rules.
+- `keymist_media` has no FFmpeg dependency when the option is `OFF`. The
+  integration is Qt-independent and can be built with `KEYMIST_BUILD_APP=OFF`.
+- Local development verification used a development-only FFmpeg 9.1 shared
+  build on Windows; it is not committed, downloaded by CMake, or an approved
+  release dependency.
 
 ### 1.2 What does not exist
 
 No FFmpeg decoding, encoding, filtering, transcoding, hardware acceleration,
-preview, playback, or render pipeline exists. These are future work and require
-their own licensing and architecture review before any FFmpeg library is linked.
+preview, playback, audio output, or render pipeline exists. These are future
+work and require their own licensing and architecture review.
 
 ## 2. FFmpeg's own license
 
@@ -148,8 +166,10 @@ This is the primary profile for official Keymist releases.
 ```
 
 **Note:** These arguments are recommended by the existing policy documents but
-have **not** been verified against a locally installed FFmpeg in this
-environment. They must be validated before any release.
+have **not** been verified against a Profile A FFmpeg build. The local
+development FFmpeg 9.1 build used for technical verification is GPL-enabled and
+the CI Ubuntu FFmpeg 6.1.1 packages have not been audited for Profile A; neither
+is an approved release configuration. They must be validated before any release.
 
 ### Profile B — Extended GPL-Compatible Build
 
@@ -161,8 +181,10 @@ components, a separate licensing decision is required first.
 
 Not separately configured. Developer builds use Profile A with debugging
 instrumentation (AddressSanitizer / UndefinedBehaviorSanitizer) as described in
-[`docs/development/CompilerOptions.cmake`]. No FFmpeg-specific developer profile
-exists because FFmpeg is not linked.
+[`docs/development/CompilerOptions.cmake`]. A developer may point an opt-in
+FFmpeg-enabled Keymist build (`KEYMIST_ENABLE_FFMPEG=ON`) at any locally
+installed FFmpeg for technical work; such a build is development-only and does
+not approve that FFmpeg binary for distribution.
 
 ## 5. Component selection policy
 
@@ -170,7 +192,7 @@ FFmpeg components are classified as follows:
 
 | Classification | Components | Status |
 |----------------|------------|--------|
-| Required for current implementation | None (FFprobe is external, not linked) | N/A |
+| Required for current implementation | Opt-in `libavformat`, `libavcodec`, `libavutil` for the native metadata probe backend; external `ffprobe` is the default and links nothing | Implemented with `KEYMIST_ENABLE_FFMPEG=ON`; disabled by default |
 | Approved for future implementation | `libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`, `libavfilter` | Profile A, subject to license verification |
 | Optional and justified | `libavdevice` (only if required), `libpostproc` (only if justified and legally approved) | Requires separate review |
 | Excluded due to licensing | `libx264`, `libx265`, `libxvid`, `fdk-aac`, `openssl` | Require `--enable-gpl` or `--enable-nonfree` |
@@ -186,7 +208,7 @@ The following table maps Keymist workflows to FFmpeg capability status:
 
 | Workflow | FFmpeg capable? | Implemented in Keymist? | Status |
 |----------|----------------|------------------------|--------|
-| Media import and probing | Yes (external `ffprobe`) | Yes (metadata only) | Implemented |
+| Media import and probing | Yes (external `ffprobe` default; optional in-process metadata probe with linked FFmpeg libraries) | Yes (metadata only) | Implemented |
 | Video decoding | Yes (Profile A) | No | Future work |
 | Video encoding | Yes (Profile A) | No | Future work |
 | Pixel format conversion | Yes (Profile A) | No | Future work |
@@ -284,8 +306,10 @@ requires manual review, that limitation must be explicitly reported.
 
 FFmpeg version and configuration are declared in one place:
 
-- `cmake/Dependencies.cmake` — version pin and discovery logic (to be added when FFmpeg is integrated)
+- `cmake/Dependencies.cmake` — minimum version pin and opt-in (`KEYMIST_ENABLE_FFMPEG`, default `OFF`) discovery integration
+- `cmake/FindFFmpeg.cmake` — header/library/DLL discovery and ABI validation for `avformat`, `avcodec`, `avutil`
 - `docs/licensing/FFMPEG_CONFIGURATION.md` — exact configure arguments per profile
+- `docs/media/FFMPEG_INTEGRATION.md` — technical integration contract and platform notes
 
 To update the FFmpeg version:
 
@@ -320,8 +344,8 @@ Any change requires:
 | Item | Status | Required action |
 |------|--------|-----------------|
 | Keymist project license | **Unresolved** | `LICENSE` says no license selected; finalize before distribution |
-| FFmpeg version selection | **Unverified** | No FFmpeg installed locally; version not yet decided |
-| FFmpeg configure line verification | **Unverified** | Configure arguments not tested against a real FFmpeg build |
+| FFmpeg version selection | **Unresolved for distribution** | Technical verification used FFmpeg 9.1 (local Windows dev build, GPL-enabled) and 6.1.1 (CI Ubuntu packages); no FFmpeg build is approved as the official distribution dependency |
+| FFmpeg configure line verification | **Unverified for Profile A** | Configure arguments not tested against a verified Profile A source build; neither verified binary matches Profile A yet |
 | External library license audit | **Incomplete** | Per-library verification required before enabling any |
 | Codec patent review | **Not performed** | Jurisdiction-specific legal review required for H.264, HEVC, MPEG, AAC, MP3, etc. |
 | Complete Qt third-party notice set | **Incomplete** | Related but separate; see `THIRD_PARTY_NOTICES.md` section E |

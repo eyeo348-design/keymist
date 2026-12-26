@@ -4,10 +4,12 @@
 #include "keymist/media/probe/ProbeCancellation.h"
 #include "keymist/media/probe/ProbeError.h"
 #include "keymist/media/probe/ProbeOptions.h"
+#include "keymist/media/probe/ProbedMedia.h"
 
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -20,6 +22,7 @@ struct ProbeBackendRequest
     ProbeDepth depth = ProbeDepth::Basic;
     std::chrono::milliseconds timeout{5000};
     std::size_t maxOutputBytes = 8u * 1024u * 1024u;
+    std::size_t maxStreams = 256;
 };
 
 struct ProbeBackendResponse
@@ -27,6 +30,13 @@ struct ProbeBackendResponse
     // Backend-native output. For the ffprobe adapter this is JSON. The service
     // never evaluates backend text; it only parses and normalizes it.
     std::string payload;
+
+    // Optional pre-normalized result for in-process backends. When present the
+    // service uses it directly, replaces the trusted file identity and
+    // provenance fields with its own observations, and still enforces the
+    // configured stream limit. Backends that return this field must produce a
+    // valid ProbedMedia value normalized through the shared assembly rules.
+    std::optional<ProbedMedia> media;
 };
 
 // The boundary between the probe service and a concrete inspection tool. A
